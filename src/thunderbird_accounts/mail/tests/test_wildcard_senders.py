@@ -555,6 +555,24 @@ class WildcardSenderLifecycleTests(TestCase):
     @override_settings(CUSTOM_DOMAINS_DO_VERIFY=True)
     @patch('thunderbird_accounts.mail.domain_verification.check_stale_dns_records', return_value=[])
     @patch('thunderbird_accounts.mail.domain_verification.MailClient')
+    def test_failed_queued_reverification_removes_the_key(self, mail_client_cls, _stale):
+        domain = self._with_key('custom.test')
+        Domain.objects.filter(pk=domain.pk).update(status=Domain.DomainStatus.PENDING)
+        domain.refresh_from_db()
+        mail_client_cls.return_value = self.stalwart
+        self.stalwart.dns_verified = False
+
+        result = verify_domain(domain)
+
+        self.assertFalse(result.is_verified)
+        domain.refresh_from_db()
+        self.assertEqual(domain.status, Domain.DomainStatus.FAILED)
+        self.assertEqual(self.stalwart.keys, {})
+        self.assertEqual(self.stalwart.reloads, 1)
+
+    @override_settings(CUSTOM_DOMAINS_DO_VERIFY=True)
+    @patch('thunderbird_accounts.mail.domain_verification.check_stale_dns_records', return_value=[])
+    @patch('thunderbird_accounts.mail.domain_verification.MailClient')
     def test_domain_stays_verified_when_its_key_cannot_be_removed(self, mail_client_cls, _stale):
         domain = self._with_key('custom.test')
         mail_client_cls.return_value = self.stalwart

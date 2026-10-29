@@ -85,9 +85,12 @@ def verify_domain(domain: Domain) -> DomainVerificationResult:
         'stale_dns_records': stale_dns_records,
     }
 
+    domain.last_verification_result = response_data
+
     if not is_verified:
         # A domain that stops being verified loses its catch-all's right to send before the status changes.
-        if domain.status == Domain.DomainStatus.VERIFIED:
+        # A queued re-verification of a verified domain is PENDING but may still hold its key.
+        if domain.status in (Domain.DomainStatus.VERIFIED, Domain.DomainStatus.PENDING):
             wildcard_senders.remove_domain(domain, stalwart_client)
         domain.status = Domain.DomainStatus.FAILED
         domain.save()
@@ -129,12 +132,14 @@ def verify_domain(domain: Domain) -> DomainVerificationResult:
             logging.error(f'There was a problem saving the domain id for {domain.name} / {domain.uuid}')
 
         domain.stalwart_created_at = datetime.datetime.now(datetime.UTC)
-        domain.save()
 
-        try:
-            wildcard_senders.add_domain(domain, stalwart_client)
-        except LookupKeySetError as ex:
-            # The periodic reconcile adds the key; a missing key must not fail the verification.
-            logging.warning(f'[verify_domain] Could not add the wildcard sender key for {domain.name}: {ex}')
+    # Also covers an already verified domain that was simply re-checked
+    domain.save()
+
+    try:
+        wildcard_senders.add_domain(domain, stalwart_client)
+    except LookupKeySetError as ex:
+        # The periodic reconcile adds the key; a missing key must not fail the verification.
+        logging.warning(f'[verify_domain] Could not add the wildcard sender key for {domain.name}: {ex}')
 
     return DomainVerificationResult(is_verified=True, response_data=response_data)
