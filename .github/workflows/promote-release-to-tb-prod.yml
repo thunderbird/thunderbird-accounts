@@ -118,21 +118,24 @@ jobs:
                 commits: [.commits[]? | select(.repoURL == $repo) | .id],
                 verifiedIn: ((.status.verifiedIn // {}) | keys)
               }]' "$body")
-            read -r count freight freight_at verified < <(jq -r --arg commit "$PAIR_COMMIT" --arg s "$KARGO_VERIFIED_IN" \
-              'map(select(.commits | index($commit) != null)) | "\(length) \(.[0].name // "-") \(.[0].at // "-") \(.[0].verifiedIn // [] | index($s) != null)"' <<< "$freights")
-            if (( count == 1 )) && [[ "$verified" == true ]]; then break; fi
-            if (( count > 1 || SECONDS >= deadline )); then
+            match=$(bash .github/scripts/match-release-freight.sh "$PAIR_COMMIT" <<< "$freights") \
+              || fail "could not match record commit $PAIR_COMMIT against the Freight list; nothing was promoted"
+            read -r state freight freight_at <<< "$match"
+            if [[ "$state" == verified ]]; then break; fi
+            if [[ "$state" == duplicate || "$state" == superseded ]] || (( SECONDS >= deadline )); then
               echo "Wanted: record commit $PAIR_COMMIT. Freight in $KARGO_PROJECT:"
               jq -r '.[] | "  \(.name) (\(.alias)) commits=\(.commits | join(",")) verifiedIn=\(.verifiedIn | join(","))"' <<< "$freights"
-              case "$count" in
-                0) fail "no Freight with record commit $PAIR_COMMIT after ${VERIFY_TIMEOUT_SECONDS}s; Kargo never discovered it, or deleted its Freight. Nothing was promoted" ;;
-                1) fail "Freight $freight is not verified on $KARGO_VERIFIED_IN after ${VERIFY_TIMEOUT_SECONDS}s; nothing was promoted" ;;
-                *) fail "found $count Freight with record commit $PAIR_COMMIT, expected one; nothing was promoted" ;;
+              case "$state" in
+                missing) fail "no Freight with record commit $PAIR_COMMIT after ${VERIFY_TIMEOUT_SECONDS}s; Kargo never discovered it, or deleted its Freight. Nothing was promoted" ;;
+                superseded) fail "Kargo created Freight $freight for later record $freight_at and never discovered record $PAIR_COMMIT; release a newer commit. Nothing was promoted" ;;
+                unverified) fail "Freight $freight is not verified on $KARGO_VERIFIED_IN after ${VERIFY_TIMEOUT_SECONDS}s; nothing was promoted" ;;
+                *) fail "found $freight Freight with record commit $PAIR_COMMIT, expected one; nothing was promoted" ;;
               esac
             fi
             sleep "$POLL_SECONDS"
           done
 
+          cp "$body" "$RUNNER_TEMP/kargo-freight"
           kargo GET "/v1beta1/projects/$KARGO_PROJECT/stages/$KARGO_STAGE"
           current=$(jq -r '[.status.freightHistory[0].items[]?.name][0] // ""' "$body")
           if [[ "$current" == "$freight" ]]; then
@@ -140,9 +143,8 @@ jobs:
             exit 0
           fi
           if [[ -n "$current" ]]; then
-            current_at=$(jq -r --arg n "$current" '.[] | select(.name == $n) | .at' <<< "$freights")
-            [[ -n "$current_at" && "$freight_at" > "$current_at" ]] \
-              || fail "Freight $freight ($freight_at) is not newer than $KARGO_STAGE's current Freight $current (${current_at:-not in the Freight list}); refusing to move $KARGO_STAGE back. A Kargo admin can do that by hand"
+            order=$(bash .github/scripts/check-release-order.sh "$RUNNER_TEMP/kargo-freight" "$current" "$PAIR_COMMIT" 2>&1) \
+              || fail "Freight $freight is not a forward move from $KARGO_STAGE's current Freight $current: $order; refusing to move $KARGO_STAGE back. A Kargo admin can do that by hand"
           fi
 
           kargo GET "/v1beta1/projects/$KARGO_PROJECT/promotions?stage=$KARGO_STAGE"

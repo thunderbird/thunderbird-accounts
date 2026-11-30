@@ -1,27 +1,31 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+read_pair_record="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/read-pair-record.sh"
+pair_record_branch=kargo/accounts-pairs
+
 release_sha=$1
-branch=kargo/accounts-pairs
-ref="refs/remotes/origin/$branch"
+ref="refs/remotes/origin/$pair_record_branch"
 
 fail() {
   printf '%s\n' "$*" >&2
   exit 1
 }
 
-git show-ref --verify --quiet "$ref" || fail "branch $branch was not found"
-commits=$(git rev-list --first-parent "$ref") || fail "could not read the history of $branch"
+git show-ref --verify --quiet "$ref" || fail "branch $pair_record_branch was not found"
+commits=$(git rev-list --first-parent "$ref") || fail "could not read the history of $pair_record_branch"
 
+matches=()
 while read -r commit; do
-  fields=$(git show "$commit:pair.yaml" | yq -er '[.revision, .accounts.digest, .keycloak.digest] | @tsv') \
-    || fail "could not read pair.yaml at $commit on $branch"
-  IFS=$'\t' read -r revision accounts_digest keycloak_digest <<< "$fields"
-  [[ "$revision" == "$release_sha" ]] || continue
-  [[ "$accounts_digest" =~ ^sha256:[0-9a-f]{64}$ ]] || fail "bad Accounts digest in pair.yaml at $commit"
-  [[ "$keycloak_digest" =~ ^sha256:[0-9a-f]{64}$ ]] || fail "bad Keycloak digest in pair.yaml at $commit"
-  printf '%s\t%s\t%s\n' "$commit" "$accounts_digest" "$keycloak_digest"
-  exit 0
+  record=$(bash "$read_pair_record" "$commit" 2>&1) || fail "$record on $pair_record_branch"
+  if [[ "$(jq -r '.revision' <<< "$record")" == "$release_sha" ]]; then
+    matches+=("$commit")
+    match=$record
+  fi
 done <<< "$commits"
 
-fail "no pair.yaml on $branch has revision $release_sha"
+case "${#matches[@]}" in
+  0) fail "no pair.yaml on $pair_record_branch has revision $release_sha" ;;
+  1) jq -r --arg commit "${matches[0]}" '[$commit, .accounts.digest, .keycloak.digest] | @tsv' <<< "$match" ;;
+  *) fail "records ${matches[*]} on $pair_record_branch all have revision $release_sha; publish a new commit to release it" ;;
+esac

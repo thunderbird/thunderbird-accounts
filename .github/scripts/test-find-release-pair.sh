@@ -38,7 +38,7 @@ write_pair() {
   local release=$1 accounts=$2 keycloak=$3 run=$4
   cat > pair.yaml <<EOF
 revision: "$release"
-version: 1.0.0
+version: "1.0.0"
 run: $run
 accounts:
   image: ghcr.io/thunderbird/thunderbird-accounts
@@ -47,13 +47,19 @@ accounts:
 keycloak:
   image: ghcr.io/thunderbird/thunderbird-accounts-keycloak
   digest: $keycloak
-  revision: "$never_published"
+  revision: "$first_release"
+${5-}
 EOF
   git add pair.yaml
 }
 
+publish() {
+  git update-ref refs/remotes/origin/kargo/accounts-pairs "$1"
+}
+
 first_release=$(commit 'First release')
 second_release=$(commit 'Second release')
+third_release=$(commit 'Third release')
 never_published=$(commit 'No pair record')
 expect_failure "$first_release" 'branch kargo/accounts-pairs was not found'
 
@@ -64,22 +70,45 @@ printf -v rebuilt_digest 'sha256:%064d' 3
 
 write_pair "$first_release" "$first_digest" "$first_digest" 1
 first_record=$(commit 'First record')
-git update-ref refs/remotes/origin/kargo/accounts-pairs "$first_record"
+publish "$first_record"
 expect_pair "$first_release" "$first_record" "$first_digest" "$first_digest"
 
-write_pair "$first_release" "$rebuilt_digest" "$first_digest" 1
-commit 'Rebuilt first record' > /dev/null
-rebuilt_record=$(commit 'Repeat the rebuilt first record with the same tree')
-write_pair "$second_release" "$rebuilt_digest" "$second_digest" 2
+write_pair "$second_release" "$first_digest" "$second_digest" 2
 second_record=$(commit 'Second record')
-git update-ref refs/remotes/origin/kargo/accounts-pairs "$second_record"
-expect_pair "$first_release" "$rebuilt_record" "$rebuilt_digest" "$first_digest"
-expect_pair "$second_release" "$second_record" "$rebuilt_digest" "$second_digest"
+publish "$second_record"
+expect_pair "$first_release" "$first_record" "$first_digest" "$first_digest"
+expect_pair "$second_release" "$second_record" "$first_digest" "$second_digest"
 expect_failure "$never_published" "no pair.yaml on kargo/accounts-pairs has revision $never_published"
 
-write_pair "$second_release" "$rebuilt_digest" invalid 3
+write_pair "$first_release" "$rebuilt_digest" "$first_digest" 3
+rebuilt_record=$(commit 'Rebuilt first record')
+publish "$rebuilt_record"
+expect_failure "$first_release" "records $rebuilt_record $first_record on kargo/accounts-pairs all have revision $first_release"
+expect_pair "$second_release" "$second_record" "$first_digest" "$second_digest"
+
+write_pair "$third_release" "$rebuilt_digest" "$second_digest" 4 'note: extra'
+extra_record=$(commit 'Record with an extra key')
+publish "$extra_record"
+expect_failure "$second_release" "pair.yaml at $extra_record does not match the record schema"
+
+git reset -q --hard "$rebuilt_record"
+write_pair "$third_release" "$rebuilt_digest" invalid 4
 invalid_record=$(commit 'Invalid record')
-git update-ref refs/remotes/origin/kargo/accounts-pairs "$invalid_record"
-expect_failure "$second_release" "bad Keycloak digest in pair.yaml at $invalid_record"
+publish "$invalid_record"
+expect_failure "$third_release" "pair.yaml at $invalid_record does not match the record schema"
+
+git reset -q --hard "$rebuilt_record"
+write_pair "$third_release" "$rebuilt_digest" "$second_digest" 4 "padding: $(printf '%05000d' 0)"
+large_record=$(commit 'Oversized record')
+publish "$large_record"
+expect_failure "$third_release" "pair.yaml at $large_record is larger than 4096 bytes"
+
+git reset -q --hard "$rebuilt_record"
+write_pair "$third_release" "$rebuilt_digest" "$second_digest" 4
+printf 'extra\n' > notes.txt
+git add notes.txt
+two_file_record=$(commit 'Record with two files')
+publish "$two_file_record"
+expect_failure "$third_release" "record $two_file_record must contain only pair.yaml"
 
 printf '%s\n' 'Release pair lookup passed.'
