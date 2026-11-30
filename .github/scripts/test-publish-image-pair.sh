@@ -138,7 +138,7 @@ blob=$(printf '%s\n' "$tampered" | git --git-dir="$scratch/remote" hash-object -
 tree=$(printf '100644 blob %s\tpair.yaml\n' "$blob" | git --git-dir="$scratch/remote" mktree)
 good=$(record_head)
 git --git-dir="$scratch/remote" update-ref "$record_ref" \
-  "$(git --git-dir="$scratch/remote" commit-tree "$tree" -p "$good" -m tampered)"
+  "$(git -c user.name=Test -c user.email=test --git-dir="$scratch/remote" commit-tree "$tree" -p "$good" -m tampered)"
 assert_refused 'the current record is not valid' "$later" 5 false success "$(digest 10)" skipped ''
 git --git-dir="$scratch/remote" update-ref "$record_ref" "$good"
 
