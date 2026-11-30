@@ -12,9 +12,9 @@ releases.
 On a push to `main`, `select-image-builds.sh` compares each image's inputs
 between the source revision in the current record and the pushed commit. An
 image is built when its inputs changed since the image in the record was built,
-when that revision is not an ancestor of the pushed commit, or when there is no
-record yet. A change that a failed or cancelled run never recorded is therefore
-built again by the next push. A change to `pyproject.toml` alone selects only
+or when that revision is not an ancestor of the pushed commit. The next push
+rebuilds a change that a failed or cancelled run never recorded. Until the first record exists, pushes build nothing. A manual run on
+`main` builds both images and can write the first record. A change to `pyproject.toml` alone selects only
 the Accounts image. A change to `package.json` and `package-lock.json` selects
 both.
 
@@ -68,7 +68,7 @@ The `accounts-pair` Warehouse in the Kargo Accounts project polls the newest
 commit on `kargo/accounts-pairs` every five minutes. It creates Freight only
 for the commit at the branch tip when it polls. If two records are written
 between polls, the earlier one gets no Freight. Promotions use both digests
-from the record commit's `pair.yaml`. Freight created from the earlier image
+from the record commit's `pair.yaml`. Freight from the earlier image
 subscriptions still promotes with its stored image digests. Freight promotes
 automatically to `tb-dev`. Once verified there, it is eligible for automatic
 promotion to `tb-stage`.

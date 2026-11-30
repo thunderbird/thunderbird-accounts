@@ -51,7 +51,7 @@ EOF
 
 expect() {
   local sha=$1 event=$2 accounts=$3 keycloak=$4 actual
-  actual=$(GITHUB_SHA=$sha GITHUB_EVENT_NAME=$event GITHUB_OUTPUT='' bash "$selector")
+  actual=$(GITHUB_SHA=$sha GITHUB_EVENT_NAME=$event GITHUB_OUTPUT='' bash "$selector" | grep -v '^::warning::')
   local recorded
   recorded=$(git --git-dir="$scratch/remote" rev-parse --verify --quiet "$record_ref" || true)
   local expected
@@ -64,7 +64,8 @@ expect() {
 
 base=$(change src/app.py keycloak/realm.json)
 git push --quiet origin main
-expect "$base" push true true
+expect "$base" push false false
+expect "$base" workflow_dispatch true true
 
 record "$base" "$base" "$base"
 expect "$base" push false false

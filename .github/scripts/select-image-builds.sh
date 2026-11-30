@@ -60,7 +60,8 @@ fi
 changed() {
   local key=$1 revision pathspecs=()
   shift
-  [[ -n "$pair" && "$GITHUB_EVENT_NAME" == push ]] || { echo true; return; }
+  [[ "$GITHUB_EVENT_NAME" == push ]] || { echo true; return; }
+  [[ -n "$pair" ]] || { echo false; return; }
   revision=$(jq -r --arg key "$key" '.[$key].revision' <<< "$pair")
   git merge-base --is-ancestor "$revision" "$GITHUB_SHA" 2> /dev/null || { echo true; return; }
   for input in "$@"; do
@@ -73,6 +74,9 @@ changed() {
   fi
 }
 
+if [[ -z "$pair" && "$GITHUB_EVENT_NAME" == push ]]; then
+  echo "::warning::$pair_record_branch has no record yet, so this push builds no image. Seed the record or run publish-images on main."
+fi
 accounts_changed=$(changed accounts "${accounts_inputs[@]}")
 keycloak_changed=$(changed keycloak "${keycloak_inputs[@]}")
 printf '%s\n' "record=$record" "accounts-changed=$accounts_changed" "keycloak-changed=$keycloak_changed" |
