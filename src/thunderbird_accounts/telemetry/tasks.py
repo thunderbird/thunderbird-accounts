@@ -11,14 +11,14 @@ from django.db import OperationalError
 
 from thunderbird_accounts.authentication.clients import KeycloakClient
 from thunderbird_accounts.celery.base import DatabaseTask
-from thunderbird_accounts.telemetry.client import capture, flush, hash_id, shutdown, submit_event
+from thunderbird_accounts.telemetry.client import capture, flush, hash_id, submit_event
 
 logger = logging.getLogger(__name__)
 
 
 @worker_process_shutdown.connect
-def _shutdown_posthog_client(**kwargs):
-    shutdown()
+def _flush_posthog_client(**kwargs):
+    flush(timeout_seconds=settings.POSTHOG_EXIT_FLUSH_TIMEOUT_SECONDS)
 
 
 def _retry_or_report(task, exc, message):

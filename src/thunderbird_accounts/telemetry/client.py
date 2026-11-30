@@ -91,11 +91,11 @@ def _existing_client() -> Posthog | None:
     return _make_client()
 
 
-def flush():
+def flush(timeout_seconds: float = 10):
     """Send queued events now and keep the client for the rest of the process."""
     client = _existing_client()
     if client is not None:
-        client.flush()
+        client.flush(timeout_seconds=timeout_seconds)
 
 
 def shutdown():

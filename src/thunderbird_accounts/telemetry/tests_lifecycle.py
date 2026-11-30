@@ -71,16 +71,21 @@ class ClientLifecycleTestCase(TestCase):
         self._run_keycloak_task()
         self._assert_single_client_flushed_not_shut_down()
 
-    def test_worker_process_shutdown_shuts_down_client_once(self):
+    @override_settings(POSTHOG_EXIT_FLUSH_TIMEOUT_SECONDS=3)
+    def test_worker_process_shutdown_flushes_with_bound(self):
         self._run_stalwart_task()
         client = telemetry_module._get_client()
+        client.flush.reset_mock()
 
         worker_process_shutdown.send(sender=None, pid=1, exitcode=0)
 
-        client.shutdown.assert_called_once()
-        self.mock_cache_clear.assert_called_once()
+        client.flush.assert_called_once_with(timeout_seconds=3)
+        client.shutdown.assert_not_called()
 
+    @override_settings(POSTHOG_EXIT_FLUSH_TIMEOUT_SECONDS=3)
     def test_worker_process_shutdown_without_client_creates_none(self):
-        worker_process_shutdown.send(sender=None, pid=1, exitcode=0)
+        with patch('thunderbird_accounts.telemetry.tasks.flush', wraps=telemetry_module.flush) as mock_flush:
+            worker_process_shutdown.send(sender=None, pid=1, exitcode=0)
 
+        mock_flush.assert_called_once_with(timeout_seconds=3)
         self.mock_posthog_class.assert_not_called()
