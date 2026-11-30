@@ -27,6 +27,7 @@ jobs:
     outputs:
       src-changed: ${{ steps.check.outputs.src-changed }}
       e2e-changed: ${{ steps.check.outputs.e2e-changed }}
+      release-scripts-changed: ${{ steps.check.outputs.release-scripts-changed }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -63,6 +64,27 @@ jobs:
               - 'scripts/apply-cli-config.sh'
               - 'scripts/PgAdvisoryLockRun.java'
               - 'test/e2e/**'
+            release-scripts-changed:
+              - '.github/scripts/**'
+              - '.github/workflows/build-multiarch-image.yml'
+              - '.github/workflows/draft-release.yml'
+              - '.github/workflows/promote-release-to-tb-prod.yml'
+              - '.github/workflows/publish-images.yml'
+              - '.github/workflows/validate.yml'
+
+  test-release-scripts:
+    needs: detect-changes
+    if: needs.detect-changes.outputs.release-scripts-changed == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test the image pair and release scripts
+        run: |
+          for test in .github/scripts/test-*.sh; do
+            bash "$test"
+          done
 
   validate-accounts:
     needs: detect-changes

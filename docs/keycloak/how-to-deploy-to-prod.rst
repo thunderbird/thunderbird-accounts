@@ -57,7 +57,7 @@ to ``tb-prod``.
 -----------------
 
 Confirm that the **Record image pair** job in ``publish-images`` succeeded for
-the intended commit. On ``kargo/accounts-pairs``, find the newest ``pair.yaml``
+the intended commit. On ``kargo/accounts-pairs``, find the ``pair.yaml``
 whose top-level ``revision`` matches that commit. The record pins the Accounts
 and Keycloak multi-architecture index digests and each image's source
 revision. Find the Freight carrying that record commit and confirm it is
@@ -72,11 +72,13 @@ authentication, and Keycloak configuration reconciliation.
 --------------------------------
 
 Publish the GitHub draft for that commit. The ``promote-release-to-tb-prod``
-workflow requires exactly one Freight carrying the newest matching record
-commit, verified in ``tb-stage``. Confirm the workflow succeeds and Kargo
-shows that Freight as current in ``tb-prod``. GitHub runs the workflow from the
-tagged release commit, so releases pinned before the record lookup was
-introduced still use the image-digest lookup.
+workflow requires a single record for the release commit and exactly one
+Freight carrying that record commit, verified in ``tb-stage``. It also refuses
+to move either image back to a source revision older than the one in
+``tb-prod``. Confirm the workflow succeeds and Kargo shows that Freight as
+current in ``tb-prod``. GitHub runs the workflow from the tagged release
+commit. Drafts pinned before the record lookup was introduced still use the
+image-digest lookup, so leave them unpublished.
 
 Check `Keycloak discovery
 <https://auth.tb.pro/realms/tbpro/.well-known/openid-configuration>`__ and
@@ -89,17 +91,19 @@ Seeding and recovery
 --------------------
 
 To seed the first record, run ``publish-images`` on ``main`` with
-``seed_pair`` enabled. This skips the builds and records the digests and
-source revisions of both current GHCR ``latest`` indexes. Check ``pair.yaml``
-on ``kargo/accounts-pairs`` before switching the Kargo Warehouse. The seed
-creates no draft release.
+``seed_pair`` enabled and both ``seed_accounts_digest`` and
+``seed_keycloak_digest`` set to the index digests of a Freight verified in
+``tb-stage``. The run skips the builds and records both digests with the
+revision annotations of their indexes. Check ``pair.yaml`` at the recorded
+commit before switching the Kargo Warehouse. The seed creates no draft
+release.
 
-A failed or cancelled image job leaves the previous record in place. Check
-for newer runs before retrying, since an older run can still move shared GHCR
-tags. Resolve the failure and rerun ``publish-images`` for the same commit,
-or publish the fix on ``main`` if it requires a source change. A rerun can
-write another record for that commit. Check the Freight for the newest
-matching record is verified in ``tb-stage`` before publishing the draft.
+A failed or cancelled image job leaves the previous record in place. The next
+push to ``main`` rebuilds any image whose inputs changed since its recorded
+revision. Check for newer runs before retrying, since an older run can still
+move shared GHCR tags. Rerun ``publish-images`` for the same commit, or publish
+the fix on ``main``. Check that the Freight for the matching record is verified
+in ``tb-stage`` before publishing the draft.
 `CI image publishing and promotion <../ci/image-publish-pipeline.md>`__
 
 Rollback
