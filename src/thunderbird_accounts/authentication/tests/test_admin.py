@@ -475,6 +475,30 @@ class AdminUpdateUserTestcase(TestCase):
         # 3. No update to stalwart
         self.assertEqual(mock_update_principal.call_count, 0)
 
+    def test_first_and_last_name_reach_keycloak(
+        self, mock_requests: MagicMock, mock_update_principal: MagicMock, mock_get_principal: MagicMock
+    ):
+        mock_requests.return_value = build_keycloak_success_response({'firstName': 'Old', 'lastName': 'Name'})
+
+        form = self._build_form(self._form_data(first_name='Ada', last_name='Lovelace'))
+        self.assertTrue(form.is_valid(), form.errors)
+
+        payload = mock_requests.call_args.kwargs['json_data']
+        self.assertEqual(payload['firstName'], 'Ada')
+        self.assertEqual(payload['lastName'], 'Lovelace')
+
+    def test_blank_last_name_is_cleared_in_keycloak(
+        self, mock_requests: MagicMock, mock_update_principal: MagicMock, mock_get_principal: MagicMock
+    ):
+        mock_requests.return_value = build_keycloak_success_response({'firstName': 'Old', 'lastName': 'Name'})
+
+        form = self._build_form(self._form_data(first_name='Ada', last_name=''))
+        self.assertTrue(form.is_valid(), form.errors)
+
+        payload = mock_requests.call_args.kwargs['json_data']
+        self.assertEqual(payload['firstName'], 'Ada')
+        self.assertEqual(payload['lastName'], '')
+
     def _form_data(self, **overrides) -> dict:
         return {
             'username': f'internaltest@{self.subdomain}',

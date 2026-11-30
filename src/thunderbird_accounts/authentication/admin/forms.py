@@ -180,8 +180,8 @@ class CustomUserChangeForm(CustomUserFormBase):
                 email=self.cleaned_data.get('recovery_email'),
                 timezone=self.cleaned_data.get('timezone'),
                 locale=self.cleaned_data.get('language'),
-                first_name=display_name,
-                last_name=None,
+                first_name=(self.cleaned_data.get('first_name') or '').strip(),
+                last_name=(self.cleaned_data.get('last_name') or '').strip(),
             )
         except (ValueError, InvalidDomainError) as ex:
             self.add_error('username', str(ex))
