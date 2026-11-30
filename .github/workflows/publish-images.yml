@@ -12,9 +12,17 @@ on:
   workflow_dispatch:
     inputs:
       seed_pair:
-        description: Seed the image pair record from the current latest indexes without building images.
+        description: Seed the first image pair record from the two index digests below without building images.
         type: boolean
         default: false
+      seed_accounts_digest:
+        description: Accounts index digest (sha256:...) of the verified pair to seed.
+        type: string
+        default: ''
+      seed_keycloak_digest:
+        description: Keycloak index digest (sha256:...) of the verified pair to seed.
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -25,51 +33,21 @@ jobs:
   # the build jobs below only run for images that actually changed.
   detect-changes:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     outputs:
       accounts-changed: ${{ steps.check.outputs.accounts-changed }}
       keycloak-changed: ${{ steps.check.outputs.keycloak-changed }}
+      record: ${{ steps.check.outputs.record }}
       version: ${{ steps.read-version.outputs.value }}
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
-
-      - uses: dorny/paths-filter@7b450fff21473bca461d4b92ce414b9d0420d706 # v4.0.2
-        id: check
-        if: github.event_name == 'push'
         with:
-          filters: |
-            accounts-changed:
-              - 'assets/**'
-              - 'static/**'
-              - 'templates/**'
-              # The accounts frontend bundle imports the shared keycloak theme
-              # via the `@kc` vite alias (-> keycloak/themes/tbpro/assets), so
-              # `npm run build` compiles it into the accounts image. Theme edits
-              # must therefore rebuild accounts too.
-              - 'keycloak/themes/**'
-              # The accounts Dockerfile COPYs the whole scripts/ dir.
-              - 'scripts/**'
-              - 'Dockerfile'
-              - 'manage.py'
-              - 'MANIFEST.in'
-              - 'package.json'
-              - 'package-lock.json'
-              - 'pyproject.toml'
-              - 'README.md'
-              - 'src/**'
-              - 'uv.lock'
-              # Frontend build inputs COPYd by the Dockerfile (note: .mts, plus
-              # tsconfig.json and env.d.ts).
-              - 'vite.config.mts'
-              - 'tsconfig.json'
-              - 'env.d.ts'
-            keycloak-changed:
-              - 'keycloak/**'
-              - 'Dockerfile.keycloak'
-              - 'package.json'
-              - 'package-lock.json'
-              - 'scripts/entry-keycloak.sh'
-              - 'scripts/apply-cli-config.sh'
-              - 'scripts/PgAdvisoryLockRun.java'
+          fetch-depth: 0
+
+      - name: Select images whose inputs changed since the current record
+        id: check
+        run: bash .github/scripts/select-image-builds.sh
 
       - name: Get version from pyproject.toml
         id: read-version
@@ -80,6 +58,7 @@ jobs:
 
   accounts:
     needs: detect-changes
+    # workflow_dispatch always rebuilds; pushes rebuild only on a relevant change.
     if: >-
       !inputs.seed_pair &&
       (github.event_name == 'workflow_dispatch' ||
@@ -115,16 +94,29 @@ jobs:
       (needs.keycloak.result == 'success' || needs.keycloak.result == 'skipped') &&
       (inputs.seed_pair || needs.accounts.result == 'success' || needs.keycloak.result == 'success')
     runs-on: ubuntu-24.04
-    permissions:
-      contents: write
+    environment: accounts-pair-publisher
+    permissions: {}
     steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+      - name: Get a pair publisher token
+        id: publisher
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: REPLACE_ME_ACCOUNTS_PAIR_PUBLISHER_CLIENT_ID
+          private-key: ${{ secrets.ACCOUNTS_PAIR_PUBLISHER_PRIVATE_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
           fetch-depth: 0
+          token: ${{ steps.publisher.outputs.token }}
 
       - name: Publish pair.yaml
         env:
           SEED_PAIR: ${{ inputs.seed_pair == true }}
+          SEED_ACCOUNTS_DIGEST: ${{ inputs.seed_accounts_digest }}
+          SEED_KEYCLOAK_DIGEST: ${{ inputs.seed_keycloak_digest }}
+          RECORD_BASELINE: ${{ needs.detect-changes.outputs.record }}
           VERSION: ${{ needs.detect-changes.outputs.version }}
           ACCOUNTS_RESULT: ${{ needs.accounts.result }}
           ACCOUNTS_DIGEST: ${{ needs.accounts.outputs.digest }}

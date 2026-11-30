@@ -38,7 +38,7 @@ on:
         description: The :<sha>-tagged multi-arch image reference that was pushed.
         value: ${{ jobs.merge.outputs.image }}
       digest:
-        description: The multi-arch index digest returned by GHCR after the push.
+        description: The multi-arch index digest written by imagetools create.
         value: ${{ jobs.merge.outputs.digest }}
 
 permissions:
@@ -123,6 +123,8 @@ jobs:
   # Combine the per-arch digests into one manifest list under all three tags.
   merge:
     needs: build
+    permissions:
+      packages: write
     runs-on: ubuntu-latest
     env:
       IS_CI_AUTOMATION: "yes"
@@ -165,13 +167,17 @@ jobs:
           done
           docker buildx imagetools create \
             --annotation="index:org.opencontainers.image.revision=${SHA}" \
+            --metadata-file "$RUNNER_TEMP/index-metadata.json" \
             -t "${IMAGE}:${SHA}" \
             -t "${IMAGE}:v${VERSION}" \
             -t "${IMAGE}:latest" \
             "${sources[@]}"
-          index_digest=$(docker buildx imagetools inspect --format '{{json .Manifest}}' "${IMAGE}:${SHA}" |
-            jq -er 'select(.mediaType == "application/vnd.oci.image.index.v1+json") |
-              .digest | select(test("^sha256:[0-9a-f]{64}$"))')
+          index_digest=$(jq -er '."containerimage.descriptor".digest | select(test("^sha256:[0-9a-f]{64}$"))' \
+            "$RUNNER_TEMP/index-metadata.json")
+          docker buildx imagetools inspect --format '{{json .Manifest}}' "${IMAGE}@${index_digest}" |
+            jq -e --arg digest "$index_digest" --arg sha "$SHA" '
+              .mediaType == "application/vnd.oci.image.index.v1+json" and .digest == $digest and
+              .annotations["org.opencontainers.image.revision"] == $sha' > /dev/null
           echo "${IMAGE}:${SHA} -> $index_digest"
           echo "image=${IMAGE}:${SHA}" >> "$GITHUB_OUTPUT"
           echo "digest=$index_digest" >> "$GITHUB_OUTPUT"
