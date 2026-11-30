@@ -1,4 +1,4 @@
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
 from celery.signals import worker_process_shutdown
 from django.conf import settings
@@ -59,7 +59,7 @@ class ClientLifecycleTestCase(TestCase):
         self.mock_posthog_class.assert_called_once()
         client = telemetry_module._get_client()
         self.assertEqual(client.capture.call_count, RUNS)
-        self.assertEqual(client.flush.call_count, RUNS)
+        self.assertEqual(client.flush.call_args_list, [call(timeout_seconds=None)] * RUNS)
         client.shutdown.assert_not_called()
         self.mock_cache_clear.assert_not_called()
 
