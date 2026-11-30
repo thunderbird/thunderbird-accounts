@@ -610,6 +610,7 @@ KEYCLOAK_PRE_PROVISIONING_SCOPE = 'pre-provisioning-login'
 POSTHOG_API_KEY = os.getenv('POSTHOG_API_KEY')
 POSTHOG_HOST = os.getenv('POSTHOG_HOST', 'https://us.i.posthog.com')
 POSTHOG_NO_SUBSCRIPTION_STATUS = 'none'
+POSTHOG_EXIT_FLUSH_TIMEOUT_SECONDS = float(os.getenv('POSTHOG_EXIT_FLUSH_TIMEOUT_SECONDS', '10'))
 
 KEYCLOAK_EVENT_MAP = {
     'LOGIN': 'accounts.login',

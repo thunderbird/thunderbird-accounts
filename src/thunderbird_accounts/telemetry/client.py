@@ -84,9 +84,23 @@ def capture(event: str, keycloak_user_id: str, properties: dict | None = None, s
     )
 
 
+def _existing_client() -> Posthog | None:
+    """Return the cached client if this process has created one, without creating it."""
+    if not settings.POSTHOG_API_KEY or _make_client.cache_info().currsize == 0:
+        return None
+    return _make_client()
+
+
+def flush(timeout_seconds: float | None = None):
+    """Send queued events now and keep the client for the rest of the process."""
+    client = _existing_client()
+    if client is not None:
+        client.flush(timeout_seconds=timeout_seconds)
+
+
 def shutdown():
-    """Flush pending events and tear down the client."""
-    client = _get_client()
+    """Flush pending events and tear down the client. Call only at process exit."""
+    client = _existing_client()
     if client is not None:
         client.shutdown()
     _make_client.cache_clear()

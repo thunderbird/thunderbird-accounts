@@ -4,15 +4,21 @@ from datetime import datetime, timedelta, timezone
 
 import sentry_sdk
 from celery import shared_task
+from celery.signals import worker_process_shutdown
 from django.conf import settings
 from django.core.cache import cache
 from django.db import OperationalError
 
 from thunderbird_accounts.authentication.clients import KeycloakClient
 from thunderbird_accounts.celery.base import DatabaseTask
-from thunderbird_accounts.telemetry.client import capture, hash_id, shutdown, submit_event
+from thunderbird_accounts.telemetry.client import capture, flush, hash_id, submit_event
 
 logger = logging.getLogger(__name__)
+
+
+@worker_process_shutdown.connect
+def _flush_posthog_client(**kwargs):
+    flush(timeout_seconds=settings.POSTHOG_EXIT_FLUSH_TIMEOUT_SECONDS)
 
 
 def _retry_or_report(task, exc, message):
@@ -134,7 +140,7 @@ def process_stalwart_events(self, events):
                 skipped += 1
 
         if submitted:
-            shutdown()
+            flush()
     except OperationalError:
         raise
     except Exception as exc:
@@ -287,7 +293,7 @@ def poll_keycloak_events(self):
         # Only IDs from the current poll are stored (not unioned with previous
         # runs) because Keycloak's eventsExpiration (30 min) guarantees older
         # events won't reappear.
-        shutdown()
+        flush()
         all_seen_ids = [e['id'] for e in all_events if e.get('id')]
         cache.set(settings.KEYCLOAK_SEEN_EVENTS_CACHE_KEY, all_seen_ids, settings.KEYCLOAK_SEEN_EVENTS_CACHE_TTL)
     except Exception as exc:
