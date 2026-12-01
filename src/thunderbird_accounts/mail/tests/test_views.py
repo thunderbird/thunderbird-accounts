@@ -14,6 +14,7 @@ from django.urls import reverse
 from waffle.testutils import override_flag, override_switch
 from django.utils.translation import gettext_lazy as _
 
+from thunderbird_accounts.authentication.exceptions import UpdateUserError
 from thunderbird_accounts.authentication.models import User
 from thunderbird_accounts.core.tests.utils import oidc_force_login
 from thunderbird_accounts.mail.clients import DomainVerificationErrors, StaleDNSRecordCode
@@ -208,45 +209,108 @@ class DisplayNameApiTestCase(TestCase):
         self.client.force_login(self.user)
         self.url = reverse('api_display_name_set')
 
-    @patch('thunderbird_accounts.mail.views.MailClient')
-    def test_success(self, mock_mail_client_cls):
-        mock_instance = Mock()
-        mock_mail_client_cls.return_value = mock_instance
-
-        response = self.client.post(
+    def _post(self, display_name):
+        return self.client.post(
             self.url,
-            data=json.dumps({'display-name': 'New Name'}),
+            data=json.dumps({'display-name': display_name}),
             content_type='application/json',
         )
 
+    @patch('thunderbird_accounts.mail.display_name.KeycloakClient')
+    @patch('thunderbird_accounts.mail.display_name.MailClient')
+    def test_success_writes_stalwart_keycloak_and_django(self, mock_mail_client_cls, mock_keycloak_cls):
+        self.user.first_name = 'Old'
+        self.user.last_name = 'Name'
+        self.user.display_name = 'Old Name'
+        self.user.save()
+
+        response = self._post('New Name')
+
         self.assertEqual(response.status_code, 200)
         self.assertTrue(json.loads(response.content.decode())['success'])
-        mock_instance.update_individual.assert_called_once_with(self.primary_email, full_name='New Name')
+        mock_mail_client_cls.return_value.update_individual.assert_called_once_with(
+            self.primary_email, full_name='New Name'
+        )
+        mock_keycloak_cls.return_value.update_user.assert_called_once_with(
+            '1234', first_name='New Name', last_name='', locale=self.user.language
+        )
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.display_name, 'New Name')
+        self.assertEqual(self.user.first_name, 'New Name')
+        self.assertEqual(self.user.last_name, '')
 
-    @patch('thunderbird_accounts.mail.views.MailClient')
-    def test_reports_failure_when_stalwart_rejects_the_update(self, mock_mail_client_cls):
+    @patch('thunderbird_accounts.mail.display_name.KeycloakClient')
+    @patch('thunderbird_accounts.mail.display_name.MailClient')
+    def test_surrounding_whitespace_is_stripped(self, mock_mail_client_cls, mock_keycloak_cls):
+        response = self._post('  New Name ')
+
+        self.assertEqual(response.status_code, 200)
+        mock_mail_client_cls.return_value.update_individual.assert_called_once_with(
+            self.primary_email, full_name='New Name'
+        )
+
+    @patch('thunderbird_accounts.mail.display_name.KeycloakClient')
+    @patch('thunderbird_accounts.mail.display_name.MailClient')
+    def test_reports_failure_when_stalwart_rejects_the_update(self, mock_mail_client_cls, mock_keycloak_cls):
         mock_mail_client_cls.return_value.update_individual.side_effect = AccountSetError(
             'invalidPatch', 'Invalid value for property.', ['name']
         )
 
-        response = self.client.post(
-            self.url,
-            data=json.dumps({'display-name': 'New Name'}),
-            content_type='application/json',
-        )
+        response = self._post('New Name')
 
         self.assertEqual(response.status_code, 500)
         self.assertFalse(json.loads(response.content.decode())['success'])
+        self.user.refresh_from_db()
+        self.assertNotEqual(self.user.display_name, 'New Name')
+
+    @patch('thunderbird_accounts.mail.display_name.KeycloakClient')
+    @patch('thunderbird_accounts.mail.display_name.MailClient')
+    def test_keycloak_failure_leaves_stalwart_and_django_unchanged(self, mock_mail_client_cls, mock_keycloak_cls):
+        mock_keycloak_cls.return_value.update_user.side_effect = UpdateUserError(error='boom', username=None)
+
+        response = self._post('New Name')
+
+        self.assertEqual(response.status_code, 500)
+        self.assertFalse(json.loads(response.content.decode())['success'])
+        mock_mail_client_cls.return_value.update_individual.assert_not_called()
+        self.user.refresh_from_db()
+        self.assertNotEqual(self.user.display_name, 'New Name')
 
     def test_display_name_is_required(self):
-        response = self.client.post(
-            self.url,
-            data=json.dumps({'display-name': ''}),
-            content_type='application/json',
-        )
+        for value in ('', '   ', None):
+            with self.subTest(value=value):
+                response = self._post(value)
+
+                self.assertEqual(response.status_code, 400)
+                self.assertFalse(json.loads(response.content.decode())['success'])
+
+    @patch('thunderbird_accounts.mail.display_name.KeycloakClient')
+    @patch('thunderbird_accounts.mail.display_name.MailClient')
+    def test_display_name_over_the_maximum_length_is_rejected(self, mock_mail_client_cls, mock_keycloak_cls):
+        response = self._post('a' * 151)
 
         self.assertEqual(response.status_code, 400)
-        self.assertFalse(json.loads(response.content.decode())['success'])
+        mock_keycloak_cls.return_value.update_user.assert_not_called()
+        mock_mail_client_cls.return_value.update_individual.assert_not_called()
+
+    @patch('thunderbird_accounts.mail.display_name.KeycloakClient')
+    @patch('thunderbird_accounts.mail.display_name.MailClient')
+    def test_characters_keycloak_prohibits_in_names_are_rejected(self, mock_mail_client_cls, mock_keycloak_cls):
+        for value in ('Mark (work)', 'A & B', 'tab\there', 'a/b'):
+            with self.subTest(value=value):
+                response = self._post(value)
+
+                self.assertEqual(response.status_code, 400)
+
+        mock_keycloak_cls.return_value.update_user.assert_not_called()
+        mock_mail_client_cls.return_value.update_individual.assert_not_called()
+
+    @patch('thunderbird_accounts.mail.display_name.KeycloakClient')
+    @patch('thunderbird_accounts.mail.display_name.MailClient')
+    def test_punctuation_and_non_ascii_letters_are_accepted(self, mock_mail_client_cls, mock_keycloak_cls):
+        response = self._post("Zoë O'Brien-Smith, Jr.")
+
+        self.assertEqual(response.status_code, 200)
 
 
 class ActiveSubscriptionRequiredMailViewsTestCase(TestCase):

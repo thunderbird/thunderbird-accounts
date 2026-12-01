@@ -26,6 +26,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from thunderbird_accounts.authentication.exceptions import KeycloakError
 from thunderbird_accounts.authentication.middleware import AccountsOIDCBackend
 from thunderbird_accounts.authentication.reserved import is_reserved
 from thunderbird_accounts.mail.app_passwords import (
@@ -39,6 +40,12 @@ from thunderbird_accounts.mail.app_passwords import (
     visible_app_passwords,
 )
 from thunderbird_accounts.mail.clients import MailClient
+from thunderbird_accounts.mail.display_name import (
+    DISPLAY_NAME_MAX_LENGTH,
+    DISPLAY_NAME_PROHIBITED_CHARACTERS,
+    has_prohibited_characters,
+    set_display_name,
+)
 from thunderbird_accounts.mail.clients.mail_client_jmap import MailClientUserJMAP
 from thunderbird_accounts.mail.dkim import build_customer_dkim_cname_records
 from thunderbird_accounts.core.validators import normalize_custom_domain
@@ -291,12 +298,34 @@ def display_name_set(request: HttpRequest):
     except json.JSONDecodeError:
         return JsonResponse({'success': False, 'error': str(_('Invalid request data'))}, status=400)
 
+    display_name = display_name.strip() if isinstance(display_name, str) else ''
     if not display_name:
         return JsonResponse({'success': False, 'error': str(_('Display name is required'))}, status=400)
 
+    if len(display_name) > DISPLAY_NAME_MAX_LENGTH:
+        return JsonResponse(
+            {
+                'success': False,
+                'error': str(_('Display name must be %(max)d characters or fewer.') % {'max': DISPLAY_NAME_MAX_LENGTH}),
+            },
+            status=400,
+        )
+
+    if has_prohibited_characters(display_name):
+        return JsonResponse(
+            {
+                'success': False,
+                'error': str(
+                    _('Display name cannot contain any of these characters: %(characters)s')
+                    % {'characters': DISPLAY_NAME_PROHIBITED_CHARACTERS}
+                ),
+            },
+            status=400,
+        )
+
     try:
-        MailClient().update_individual(request.user.stalwart_primary_email, full_name=display_name)
-    except MAIL_CLIENT_ERRORS as ex:
+        set_display_name(request.user, display_name)
+    except (KeycloakError, *MAIL_CLIENT_ERRORS) as ex:
         logging.error(f'Error setting display name: {ex}')
         return JsonResponse(
             {'success': False, 'error': str(_('Could not update your display name, please try again later.'))},
