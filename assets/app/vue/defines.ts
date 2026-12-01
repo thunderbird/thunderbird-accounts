@@ -50,3 +50,9 @@ export const SEND_URL =
 
 export const KEYCLOAK_URL =
   import.meta.env.VITE_KEYCLOAK_URL || keycloakUrlForHostname();
+
+// is-done polling after a checkout payment is submitted: exponential backoff, capped total wait.
+export const PAYMENT_STATUS_POLL_INITIAL_DELAY_MS = 2500;
+export const PAYMENT_STATUS_POLL_MAX_DELAY_MS = 20000;
+export const PAYMENT_STATUS_POLL_BACKOFF_FACTOR = 1.5;
+export const PAYMENT_STATUS_POLL_TOTAL_MS = 10 * 60 * 1000;
