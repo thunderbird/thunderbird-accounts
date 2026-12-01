@@ -3,6 +3,9 @@
 <body>
 <p>You may close this window.</p>
 <noscript>...you'll need to close the window manually because you do not have javascript enabled. Sorry!</noscript>
-<script>window.close();</script>
+<script>
+  window.close();
+  setTimeout(() => window.location.replace('/subscribe'), 500);
+</script>
 </body>
 </html>

@@ -35,36 +35,12 @@ from thunderbird_accounts.subscription.send_client import (
 )
 from thunderbird_accounts.subscription.decorators import active_subscription_required, inject_paddle
 from thunderbird_accounts.subscription.models import Plan, Price, Subscription, Transaction
+from thunderbird_accounts.subscription.payment_methods import is_popup_payment_type
 from thunderbird_accounts.core.exceptions import UnexpectedBehaviour
 
 # We only need this here right now
 SESSION_PADDLE_TRANSACTION_ID = 'paddle_txid'
 SESSION_PADDLE_PAYMENT_TYPE = str(PaymentMethodType.Card)
-
-POPUP_PAYMENT_METHOD_TYPES = frozenset(
-    {
-        PaymentMethodType.Paypal.value,
-        PaymentMethodType.Alipay.value,
-        PaymentMethodType.Bancontact.value,
-        PaymentMethodType.Blik.value,
-        PaymentMethodType.Ideal.value,
-        PaymentMethodType.MbWay.value,
-        PaymentMethodType.SouthKoreaLocalCard.value,
-        PaymentMethodType.KakaoPay.value,
-        PaymentMethodType.NaverPay.value,
-        PaymentMethodType.SamsungPay.value,
-        PaymentMethodType.Payco.value,
-        PaymentMethodType.Pix.value,
-        PaymentMethodType.Upi.value,
-    }
-)
-
-
-def is_popup_payment_type(payment_type: object) -> bool:
-    """Paddle.js sends kebab-case types (``south-korea-local-card``) except in ``checkout.completed``."""
-    if not isinstance(payment_type, str):
-        return False
-    return payment_type.replace('-', '_') in POPUP_PAYMENT_METHOD_TYPES
 
 
 def prefilter_paddle_webhook(event_type: str, event_data: dict) -> bool:
