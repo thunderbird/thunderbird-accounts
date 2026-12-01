@@ -616,6 +616,11 @@
       "paddleUnknownError": "We're experiencing connectivity issues with our payment provider. Please try again later.",
       "planSystemError": "No plan exists or the plan is incorrectly setup. Please correct this in the admin panel.",
       "paymentComplete": "Please wait while we verify payment, you will be redirected shortly.",
+      "paymentStatus": {
+        "timedOut": "Confirming your payment is taking longer than expected. It may still be processing, so please refresh this page in a few minutes.",
+        "checkStopped": "We couldn't check on your payment. Reload the page, or sign in again if asked, to continue.",
+        "reload": "Reload page"
+      },
       "title": "Order Summary",
       "checkoutHeading": "Payment",
       "verification": {
