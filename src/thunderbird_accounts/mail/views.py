@@ -65,6 +65,7 @@ from thunderbird_accounts.mail.utils import (
 from thunderbird_accounts.mail.models import Account, Email, Domain
 from thunderbird_accounts.mail import tasks as mail_tasks
 from thunderbird_accounts.mail import utils
+from thunderbird_accounts.mail import wildcard_senders
 from thunderbird_accounts.subscription.decorators import active_subscription_required
 
 
@@ -534,6 +535,9 @@ def remove_custom_domain(request: AuthenticatedHttpRequest):
     stalwart_client = MailClient()
     cleanup_phase = 'load_local_domains'
     try:
+        cleanup_phase = 'delete_wildcard_sender'
+        wildcard_senders.remove_domain(domain, stalwart_client)
+
         if alias_addresses:
             cleanup_phase = 'delete_stalwart_aliases'
             stalwart_client.delete_email_addresses(request.user.stalwart_primary_email, alias_addresses)
@@ -707,6 +711,14 @@ def add_email_alias(request: HttpRequest):
             status=500,
         )
 
+    if is_catch_all:
+        try:
+            wildcard_senders.add_domain(request.user.domains.get(name=domain), stalwart_client)
+        except Exception as e:
+            # The catch-all receives without it; `manage.py sync_wildcard_senders` repairs a missing key.
+            logging.warning(f'[add_email_alias] Could not add the wildcard sender key for {domain}: {e}')
+            sentry_sdk.capture_exception(e)
+
     return JsonResponse({'success': True, 'email_alias': full_email_alias})
 
 
@@ -747,6 +759,10 @@ def remove_email_alias(request: HttpRequest):
     # Remove from Stalwart
     try:
         stalwart_client = MailClient()
+        if wildcard_senders.is_catch_all_address(email_alias):
+            catch_all_domain = request.user.domains.filter(name__iexact=email_alias[1:]).first()
+            if catch_all_domain:
+                wildcard_senders.remove_domain(catch_all_domain, stalwart_client)
         stalwart_client.delete_email_addresses(request.user.stalwart_primary_email, email_alias)
     except Exception as e:
         logging.error(f'Error removing email alias: {e}')

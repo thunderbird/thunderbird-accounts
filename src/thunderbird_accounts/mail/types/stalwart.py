@@ -7,9 +7,11 @@ from pydantic import Field, ConfigDict, AliasChoices
 
 class StalwartMethods(StrEnum):
     ACCOUNT = 'x:Account'
+    ACTION = 'x:Action'
     APP_PASSWORD = 'x:AppPassword'
     DKIM_SIGNATURE = 'x:DkimSignature'
     DOMAIN = 'x:Domain'
+    MEMORY_LOOKUP_KEY = 'x:MemoryLookupKey'
 
     # Helper methods
 
