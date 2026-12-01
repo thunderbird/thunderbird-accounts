@@ -501,7 +501,6 @@ class CreateStalwartAccountTestCase(TaskTestCase):
             grant_role_mock.assert_not_called()
 
     def test_second_run_for_same_user_is_a_no_op(self, grant_role_mock):
-        """A duplicate queued run after a successful one succeeds without creating or re-linking anything."""
         with patch('thunderbird_accounts.mail.tasks.MailClient', Mock()) as mail_client_mock:
             mock_stalwart_pkid = 'ipy'
             username_and_email = f'test_user@{settings.PRIMARY_EMAIL_DOMAIN}'
@@ -543,7 +542,6 @@ class CreateStalwartAccountTestCase(TaskTestCase):
             self.assertEqual(stalwart_updated_at, account.stalwart_updated_at)
 
     def test_skipped_run_restores_email_rows_and_role_after_partial_run(self, grant_role_mock):
-        """A linked Account without Email rows gets its primary and alias rows and a role grant."""
         with patch('thunderbird_accounts.mail.tasks.MailClient', Mock()) as mail_client_mock:
             username = f'test_user@{settings.PRIMARY_EMAIL_DOMAIN}'
             email_alias = f'test_user@{settings.ALLOWED_EMAIL_DOMAINS[1]}'
@@ -565,7 +563,6 @@ class CreateStalwartAccountTestCase(TaskTestCase):
             self.assertEqual(Email.EmailType.ALIAS.value, Email.objects.get(address=email_alias, account=account).type)
 
     def test_skips_when_legacy_client_returns_an_int_id(self, grant_role_mock):
-        """The legacy client returns a dict with an int id; it matches the string stalwart_id."""
         with patch('thunderbird_accounts.mail.tasks.MailClient', Mock()) as mail_client_mock:
             username = f'test_user@{settings.PRIMARY_EMAIL_DOMAIN}'
             oidc_id = '1234'
@@ -582,7 +579,6 @@ class CreateStalwartAccountTestCase(TaskTestCase):
             instance_mock.create_account.assert_not_called()
 
     def test_fail_if_existing_principal_is_not_the_linked_one(self, grant_role_mock):
-        """A local Account pointing at a different principal does not make the existing one safe to adopt."""
         with patch('thunderbird_accounts.mail.tasks.MailClient', Mock()) as mail_client_mock:
             username = f'test_user@{settings.PRIMARY_EMAIL_DOMAIN}'
             oidc_id = '1234'
@@ -602,7 +598,6 @@ class CreateStalwartAccountTestCase(TaskTestCase):
             grant_role_mock.assert_not_called()
 
     def test_fail_if_linked_account_has_a_different_name(self, grant_role_mock):
-        """The linked Account must carry the user's current username."""
         with patch('thunderbird_accounts.mail.tasks.MailClient', Mock()) as mail_client_mock:
             username = f'test_user@{settings.PRIMARY_EMAIL_DOMAIN}'
             oidc_id = '1234'
@@ -627,7 +622,6 @@ class CreateStalwartAccountTestCase(TaskTestCase):
             grant_role_mock.assert_not_called()
 
     def test_fail_if_existing_principal_has_no_id(self, grant_role_mock):
-        """A principal without an id never matches an Account whose stalwart_id is unset."""
         with patch('thunderbird_accounts.mail.tasks.MailClient', Mock()) as mail_client_mock:
             username = f'test_user@{settings.PRIMARY_EMAIL_DOMAIN}'
             oidc_id = '1234'
@@ -644,7 +638,6 @@ class CreateStalwartAccountTestCase(TaskTestCase):
             grant_role_mock.assert_not_called()
 
     def test_fail_if_existing_principal_is_linked_to_another_user(self, grant_role_mock):
-        """A principal linked to another user's Account is never adopted, and that Account is left unchanged."""
         with patch('thunderbird_accounts.mail.tasks.MailClient', Mock()) as mail_client_mock:
             username = f'test_user@{settings.PRIMARY_EMAIL_DOMAIN}'
             oidc_id = '1234'

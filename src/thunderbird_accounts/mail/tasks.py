@@ -416,8 +416,7 @@ def create_stalwart_account(
 
     if stalwart_account is not None:
         stalwart_pkid = stalwart_account.get('id')
-        # Activation can queue this task more than once per user. Only a principal already linked to this
-        # user's Account counts as an earlier run; any other existing principal fails (#1239).
+        # Never adopt a principal that isn't already linked to this user's Account (#1239).
         linked_account = (
             Account.objects.filter(user=user, name=user.username, stalwart_id=str(stalwart_pkid)).first()
             if stalwart_pkid is not None
@@ -425,7 +424,6 @@ def create_stalwart_account(
         )
         if linked_account:
             logging.info(f'[create_stalwart_account] Account [{user.uuid}] is already provisioned, skipping create.')
-            # The earlier run may have stopped after linking the Account, so re-apply its idempotent steps.
             _save_stalwart_email_rows(linked_account, user.username, emails[1:])
             grant_mail_access_role.delay(oidc_id)
             return {
@@ -500,7 +498,6 @@ def create_stalwart_account(
 
 
 def _save_stalwart_email_rows(account: Account, primary_address: str, aliases: list[str]):
-    """Create the primary and alias Email rows for ``account`` if they don't exist."""
     Email.objects.update_or_create(
         address=primary_address,
         create_defaults={
