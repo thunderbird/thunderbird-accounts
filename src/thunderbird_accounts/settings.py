@@ -593,12 +593,14 @@ CELERY_PATIENT_TASK_RETRY_BACKOFF_MAX = int(os.getenv('CELERY_PATIENT_TASK_RETRY
 CELERY_PATIENT_TASK_MAX_RETRIES = int(os.getenv('CELERY_PATIENT_TASK_MAX_RETRIES', '24'))
 
 CELERY_TASK_DEFAULT_QUEUE = 'celery'
-CELERY_CRITICAL_QUEUE = os.getenv('CELERY_CRITICAL_QUEUE', 'critical')
-CELERY_LOW_QUEUE = os.getenv('CELERY_LOW_QUEUE', 'low')
+CELERY_CRITICAL_QUEUE = 'critical'
+CELERY_LOW_QUEUE = 'low'
 CELERY_TASK_ROUTING = os.getenv('CELERY_TASK_ROUTING', 'true').lower() == 'true'
 CELERY_CRITICAL_TASKS = (
     'thunderbird_accounts.subscription.tasks.paddle_transaction_event',
     'thunderbird_accounts.subscription.tasks.paddle_subscription_event',
+    'thunderbird_accounts.subscription.tasks.paddle_product_event',
+    'thunderbird_accounts.subscription.tasks.dev_only_paddle_fake_webhook',
     'thunderbird_accounts.mail.tasks.create_stalwart_account',
     'thunderbird_accounts.mail.tasks.grant_mail_access_role',
     'thunderbird_accounts.celery.tasks.report_queue_depths',
@@ -620,11 +622,11 @@ CELERY_TASK_QUEUES = tuple(
     Queue(name, Exchange(name), routing_key=name)
     for name in (CELERY_TASK_DEFAULT_QUEUE, CELERY_CRITICAL_QUEUE, CELERY_LOW_QUEUE)
 )
-CELERY_WORKER_PREFETCH_MULTIPLIER = int(os.getenv('CELERY_WORKER_PREFETCH_MULTIPLIER', '1'))
+CELERY_WORKER_PREFETCH_MULTIPLIER = max(1, int(os.getenv('CELERY_WORKER_PREFETCH_MULTIPLIER', '1')))
 CELERY_WORKER_CONCURRENCY = (
     int(os.getenv('CELERY_WORKER_CONCURRENCY')) if os.getenv('CELERY_WORKER_CONCURRENCY') else None
 )
-CELERY_QUEUE_DEPTH_REPORT_SECONDS = int(os.getenv('CELERY_QUEUE_DEPTH_REPORT_SECONDS', '60'))
+CELERY_QUEUE_DEPTH_REPORT_SECONDS = max(1, int(os.getenv('CELERY_QUEUE_DEPTH_REPORT_SECONDS', '60')))
 
 # Celery Beat — use redbeat for distributed locking across multiple workers.
 CELERY_BEAT_SCHEDULER = 'redbeat.RedBeatScheduler'
@@ -707,6 +709,7 @@ if POSTHOG_API_KEY:
     CELERY_BEAT_SCHEDULE['poll-keycloak-events'] = {
         'task': 'thunderbird_accounts.telemetry.tasks.poll_keycloak_events',
         'schedule': KEYCLOAK_EVENT_POLL_INTERVAL_SECONDS,
+        'options': {'expires': KEYCLOAK_EVENT_POLL_INTERVAL_SECONDS},
     }
 
 # Some debug info for sentry

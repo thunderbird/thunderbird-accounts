@@ -13,12 +13,12 @@ def get_queue_depth(channel, queue_name: str) -> int:
         return 0
 
 
-@shared_task(bind=True)
+@shared_task(bind=True, ignore_result=True)
 def report_queue_depths(self):
     depths = {}
     with self.app.connection_for_read() as connection:
         channel = connection.default_channel
-        for queue_name in [queue.name for queue in self.app.conf.task_queues]:
+        for queue_name in self.app.amqp.queues:
             depths[queue_name] = get_queue_depth(channel, queue_name)
             logger.info(f'[celery-queue-depth] queue={queue_name} depth={depths[queue_name]}')
     return depths

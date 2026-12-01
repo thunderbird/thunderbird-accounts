@@ -17,6 +17,7 @@ from thunderbird_accounts.celery.queues import ENQUEUED_AT_HEADER, log_queue_wai
 from thunderbird_accounts.celery.tasks import get_queue_depth, report_queue_depths
 from thunderbird_accounts.mail.tasks import create_stalwart_account, grant_mail_access_role
 from thunderbird_accounts.subscription.tasks import (
+    dev_only_paddle_fake_webhook,
     paddle_product_event,
     paddle_subscription_event,
     paddle_transaction_event,
@@ -28,6 +29,8 @@ from thunderbird_accounts.telemetry.tasks import poll_keycloak_events, process_s
 CRITICAL_TASKS = [
     paddle_transaction_event,
     paddle_subscription_event,
+    paddle_product_event,
+    dev_only_paddle_fake_webhook,
     create_stalwart_account,
     grant_mail_access_role,
     report_queue_depths,
@@ -35,7 +38,7 @@ CRITICAL_TASKS = [
 LOW_TASKS = [process_stalwart_events, poll_keycloak_events]
 
 
-ALL_QUEUES = [settings.CELERY_TASK_DEFAULT_QUEUE, settings.CELERY_CRITICAL_QUEUE, settings.CELERY_LOW_QUEUE]
+ALL_QUEUES = ['celery', 'critical', 'low']
 
 
 def route_queue(task_name: str) -> str:
@@ -46,17 +49,17 @@ class TaskRoutingTestCase(SimpleTestCase):
     def test_critical_tasks_route_to_critical_queue(self):
         for task in CRITICAL_TASKS:
             with self.subTest(task=task.name):
-                self.assertEqual(route_queue(task.name), settings.CELERY_CRITICAL_QUEUE)
+                self.assertEqual(route_queue(task.name), 'critical')
 
     def test_telemetry_tasks_route_to_low_queue(self):
         for task in LOW_TASKS:
             with self.subTest(task=task.name):
-                self.assertEqual(route_queue(task.name), settings.CELERY_LOW_QUEUE)
+                self.assertEqual(route_queue(task.name), 'low')
 
     def test_other_tasks_stay_on_default_queue(self):
-        for task in [paddle_product_event, update_thundermail_quota, purge_incomplete_signups]:
+        for task in [update_thundermail_quota, purge_incomplete_signups]:
             with self.subTest(task=task.name):
-                self.assertEqual(route_queue(task.name), settings.CELERY_TASK_DEFAULT_QUEUE)
+                self.assertEqual(route_queue(task.name), 'celery')
 
     def test_routed_tasks_are_registered(self):
         app.loader.import_default_modules()
@@ -67,13 +70,16 @@ class TaskRoutingTestCase(SimpleTestCase):
     def test_worker_without_queue_option_consumes_all_queues(self):
         self.assertEqual(sorted(app.amqp.queues.consume_from), sorted(ALL_QUEUES))
 
-    def test_queues_use_their_own_direct_exchange_and_routing_key(self):
-        for name in ALL_QUEUES:
-            with self.subTest(queue=name):
-                queue = app.amqp.queues[name]
-                self.assertEqual(queue.exchange.name, name)
+    def test_declared_queues_use_their_own_direct_exchange_and_routing_key(self):
+        self.assertEqual([queue.name for queue in settings.CELERY_TASK_QUEUES], ALL_QUEUES)
+        for queue in settings.CELERY_TASK_QUEUES:
+            with self.subTest(queue=queue.name):
+                self.assertEqual(queue.exchange.name, queue.name)
                 self.assertEqual(queue.exchange.type, 'direct')
-                self.assertEqual(queue.routing_key, name)
+                self.assertEqual(queue.routing_key, queue.name)
+
+    def test_depth_report_does_not_store_results(self):
+        self.assertTrue(report_queue_depths.ignore_result)
 
     def test_prefetch_multiplier_matches_setting(self):
         self.assertEqual(app.conf.worker_prefetch_multiplier, settings.CELERY_WORKER_PREFETCH_MULTIPLIER)
@@ -87,7 +93,8 @@ class TaskRoutingTestCase(SimpleTestCase):
 class CeleryEnvSettingsTestCase(SimpleTestCase):
     def load_settings(self, **env):
         code = (
-            'import json\n'
+            'import json, sys\n'
+            'sys.argv.append("test")\n'
             'from thunderbird_accounts import settings as s\n'
             'print(json.dumps({"routes": s.CELERY_TASK_ROUTES, "prefetch": s.CELERY_WORKER_PREFETCH_MULTIPLIER,'
             ' "concurrency": s.CELERY_WORKER_CONCURRENCY}))'
@@ -107,14 +114,14 @@ class CeleryEnvSettingsTestCase(SimpleTestCase):
         self.assertEqual(self.load_settings(CELERY_TASK_ROUTING='false')['routes'], {})
 
     def test_routing_is_on_by_default(self):
-        env = {k: v for k, v in os.environ.items() if k != 'CELERY_TASK_ROUTING'}
-        with patch.dict(os.environ, env, clear=True):
+        with patch.dict(os.environ):
+            os.environ.pop('CELERY_TASK_ROUTING', None)
             routes = self.load_settings()['routes']
         self.assertEqual(
             routes,
             {
-                **{task.name: {'queue': settings.CELERY_CRITICAL_QUEUE} for task in CRITICAL_TASKS},
-                **{task.name: {'queue': settings.CELERY_LOW_QUEUE} for task in LOW_TASKS},
+                **{task.name: {'queue': 'critical'} for task in CRITICAL_TASKS},
+                **{task.name: {'queue': 'low'} for task in LOW_TASKS},
             },
         )
 
@@ -123,13 +130,43 @@ class CeleryEnvSettingsTestCase(SimpleTestCase):
         self.assertEqual(loaded['prefetch'], 4)
         self.assertEqual(loaded['concurrency'], 3)
 
+    def test_prefetch_multiplier_defaults_to_one(self):
+        with patch.dict(os.environ):
+            os.environ.pop('CELERY_WORKER_PREFETCH_MULTIPLIER', None)
+            self.assertEqual(self.load_settings()['prefetch'], 1)
+
+    def test_prefetch_multiplier_is_at_least_one(self):
+        self.assertEqual(self.load_settings(CELERY_WORKER_PREFETCH_MULTIPLIER='0')['prefetch'], 1)
+
     def test_empty_concurrency_uses_celery_default(self):
         self.assertIsNone(self.load_settings(CELERY_WORKER_CONCURRENCY='')['concurrency'])
 
 
+class CeleryAppWiringTestCase(SimpleTestCase):
+    def test_app_import_connects_signals_and_registers_depth_task(self):
+        code = (
+            'import os, sys\n'
+            'sys.argv.append("test")\n'
+            'os.environ.setdefault("DJANGO_SETTINGS_MODULE", "thunderbird_accounts.settings")\n'
+            'import django\n'
+            'django.setup()\n'
+            'from celery.signals import before_task_publish, task_prerun\n'
+            'from thunderbird_accounts.celery import app\n'
+            'app.loader.import_default_modules()\n'
+            'names = lambda signal: sorted(r().__name__ for _, r in signal.receivers if r() is not None)\n'
+            'registered = "thunderbird_accounts.celery.tasks.report_queue_depths" in app.tasks\n'
+            'print(names(before_task_publish), names(task_prerun), registered)'
+        )
+        result = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True, check=True)
+        last_line = result.stdout.strip().splitlines()[-1]
+        self.assertIn('stamp_enqueued_at', last_line)
+        self.assertIn('log_queue_wait', last_line)
+        self.assertTrue(last_line.endswith('True'))
+
+
 class QueueWaitLoggingTestCase(SimpleTestCase):
     def make_task(self, **request):
-        request.setdefault('delivery_info', {'routing_key': settings.CELERY_CRITICAL_QUEUE})
+        request.setdefault('delivery_info', {'routing_key': 'critical'})
         request.setdefault('called_directly', False)
         return SimpleNamespace(name='some.task', request=Context(request))
 
@@ -155,11 +192,7 @@ class QueueWaitLoggingTestCase(SimpleTestCase):
 
     def test_logs_wait_and_queue(self):
         line = self.logged_wait(self.make_task(**{ENQUEUED_AT_HEADER: 1000.0}), now=1030.5)
-        self.assertTrue(
-            line.endswith(
-                f'[celery-queue-wait] task=some.task queue={settings.CELERY_CRITICAL_QUEUE} wait_seconds=30.500'
-            )
-        )
+        self.assertTrue(line.endswith('[celery-queue-wait] task=some.task queue=critical wait_seconds=30.500'))
 
     def test_wait_is_measured_from_a_past_eta(self):
         eta = datetime.datetime.fromtimestamp(1598.0, tz=datetime.timezone.utc).isoformat()
@@ -173,6 +206,10 @@ class QueueWaitLoggingTestCase(SimpleTestCase):
     def test_unparseable_eta_falls_back_to_enqueue_time(self):
         line = self.logged_wait(self.make_task(**{ENQUEUED_AT_HEADER: 1000.0, 'eta': 'soon'}), now=1005.0)
         self.assertTrue(line.endswith('wait_seconds=5.000'))
+
+    def test_malformed_header_is_not_logged(self):
+        with self.assertNoLogs('thunderbird_accounts.celery.queues', level='INFO'):
+            log_queue_wait(task=self.make_task(**{ENQUEUED_AT_HEADER: 'abc'}))
 
     def test_message_without_header_is_not_logged(self):
         with self.assertNoLogs('thunderbird_accounts.celery.queues', level='INFO'):

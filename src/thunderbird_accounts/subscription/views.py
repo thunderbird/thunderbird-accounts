@@ -34,7 +34,7 @@ from thunderbird_accounts.subscription.send_client import (
 )
 from thunderbird_accounts.subscription.decorators import active_subscription_required, inject_paddle
 from thunderbird_accounts.subscription.models import Plan, Price, Subscription, Transaction
-from thunderbird_accounts.subscription.utils import mark_awaiting_payment_verification
+from thunderbird_accounts.subscription.payment_verification import mark_awaiting_payment_verification
 from thunderbird_accounts.core.exceptions import UnexpectedBehaviour
 
 # We only need this here right now
@@ -101,8 +101,8 @@ def set_paddle_transaction_id(request: Request):
 @login_required
 @require_http_methods(['POST'])
 def is_paddle_transaction_done(request: Request):
-    """Checks if the Paddle transaction has finished and returns True or False.
-    Also cleans up transaction id once the transaction is completed."""
+    """Returns the status of the session's Paddle transaction, or paid once the user is awaiting verification or
+    activated."""
     transaction_id = request.session.get(SESSION_PADDLE_TRANSACTION_ID, default=None)
     user = request.user
     if user.is_awaiting_payment_verification or (user.plan_id and user.has_active_subscription):
@@ -116,8 +116,6 @@ def is_paddle_transaction_done(request: Request):
     transaction = Transaction.objects.filter(paddle_id=transaction_id).first()
     if transaction:
         status = transaction.status
-        if status in [Transaction.StatusValues.COMPLETED.value, Transaction.StatusValues.PAID.value]:
-            mark_awaiting_payment_verification(user)
 
     return JsonResponse({'status': status})
 

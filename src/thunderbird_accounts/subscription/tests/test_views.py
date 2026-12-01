@@ -199,35 +199,13 @@ class PaddleCheckoutIsDoneTestCase(TestCase):
         self.assertEqual(response.json().get('status'), Transaction.StatusValues.DRAFT.value)
 
     @override_settings(IS_DEV=False)
-    def test_paid_transaction_before_activation_marks_awaiting_verification(self):
+    def test_paid_transaction_does_not_change_user_state(self):
         self.set_paddle_transaction_id()
         Transaction.objects.create(paddle_id=self.txid, status=Transaction.StatusValues.PAID.value)
 
         response = self.client.post(self.url, follow=False)
 
         self.assertEqual(response.json().get('status'), Transaction.StatusValues.PAID.value)
-        self.user.refresh_from_db()
-        self.assertTrue(self.user.is_awaiting_payment_verification)
-
-    @override_settings(IS_DEV=False)
-    def test_paid_transaction_with_existing_plan_does_not_mark_awaiting_verification(self):
-        self.set_paddle_transaction_id()
-        self.give_plan(Subscription.StatusValues.CANCELED)
-        Transaction.objects.create(paddle_id=self.txid, status=Transaction.StatusValues.COMPLETED.value)
-
-        response = self.client.post(self.url, follow=False)
-
-        self.assertEqual(response.json().get('status'), Transaction.StatusValues.COMPLETED.value)
-        self.user.refresh_from_db()
-        self.assertFalse(self.user.is_awaiting_payment_verification)
-
-    @override_settings(IS_DEV=False)
-    def test_unpaid_transaction_does_not_mark_awaiting_verification(self):
-        self.set_paddle_transaction_id()
-        Transaction.objects.create(paddle_id=self.txid, status=Transaction.StatusValues.READY.value)
-
-        self.client.post(self.url, follow=False)
-
         self.user.refresh_from_db()
         self.assertFalse(self.user.is_awaiting_payment_verification)
 
