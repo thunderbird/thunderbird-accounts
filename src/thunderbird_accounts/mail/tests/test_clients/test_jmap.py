@@ -12,7 +12,7 @@ from thunderbird_accounts.core.tests.utils import build_stalwart_account
 from thunderbird_accounts.mail.clients.jmap_client import JMAPClient
 from thunderbird_accounts.mail.exceptions import JMapOriginMismatchError, StalwartError
 from thunderbird_accounts.mail.clients.mail_client_jmap import MailClientAdminJMAP, MailClientUserJMAP
-from thunderbird_accounts.mail.exceptions import AccountSetError, AppPasswordSetError
+from thunderbird_accounts.mail.exceptions import AccountSetError, AppPasswordSetError, LookupKeySetError
 from thunderbird_accounts.mail.tests.test_clients.test_legacy import (
     TestMailClientCheckDomainDNS,
 )
@@ -1314,3 +1314,128 @@ class TestOriginMismatchIsRecoverable(SimpleTestCase):
         err = JMapOriginMismatchError('https://public.example/jmap/', 'https://internal.example')
         self.assertIn('https://public.example/jmap/', str(err))
         self.assertIn('https://internal.example', str(err))
+
+
+class TestLookupKeys(SimpleTestCase):
+    def build_client(self, *responses: list) -> tuple[MailClientAdminJMAP, list[JMapRequest]]:
+        """A client answering successive requests with ``responses``, each a list of [name, arguments] pairs."""
+        client = build_admin_client()
+        client.preflight_check = MagicMock()
+        client.account_id = 'admin-id'
+        requests_seen = []
+        queue = list(responses)
+
+        def request(request_data: JMapRequest, method='post') -> JMapResponse:
+            requests_seen.append(request_data)
+            return JMapResponse(
+                **{
+                    'methodResponses': [
+                        [name, arguments, str(idx)] for idx, (name, arguments) in enumerate(queue.pop(0))
+                    ],
+                    'sessionState': 'state',
+                }
+            )
+
+        client.client.request = request
+        return client, requests_seen
+
+    @patch('thunderbird_accounts.mail.clients.mail_client_jmap.uuid.uuid4', return_value='temp')
+    def test_create_sends_an_exact_key_and_returns_its_id(self, _uuid4: MagicMock):
+        client, requests_seen = self.build_client([['x:MemoryLookupKey/set', {'created': {'temp': {'id': 'key-id'}}}]])
+
+        self.assertEqual(client.create_lookup_key('wildcard-senders', 'jane@example.org|custom.test'), 'key-id')
+
+        invocation = requests_seen[0].method_calls[0]
+        self.assertEqual(invocation.name, 'x:MemoryLookupKey/set')
+        self.assertEqual(
+            invocation.arguments,
+            {
+                'accountId': 'admin-id',
+                'create': {
+                    'temp': {
+                        'namespace': 'wildcard-senders',
+                        'key': 'jane@example.org|custom.test',
+                        'isGlobPattern': False,
+                    }
+                },
+            },
+        )
+
+    @patch('thunderbird_accounts.mail.clients.mail_client_jmap.uuid.uuid4', return_value='temp')
+    def test_create_returns_the_id_of_a_key_that_already_exists(self, _uuid4: MagicMock):
+        error = {
+            'type': 'primaryKeyViolation',
+            'properties': ['namespace'],
+            'objectId': {'object': 'MemoryLookupKey', 'id': 'existing-id'},
+        }
+        client, _ = self.build_client([['x:MemoryLookupKey/set', {'notCreated': {'temp': error}}]])
+
+        self.assertEqual(client.create_lookup_key('wildcard-senders', 'jane@example.org|custom.test'), 'existing-id')
+
+    @patch('thunderbird_accounts.mail.clients.mail_client_jmap.uuid.uuid4', return_value='temp')
+    def test_create_raises_when_stalwart_rejects_the_key(self, _uuid4: MagicMock):
+        client, _ = self.build_client([['x:MemoryLookupKey/set', {'notCreated': {'temp': {'type': 'forbidden'}}}]])
+
+        with self.assertRaises(LookupKeySetError) as raised:
+            client.create_lookup_key('wildcard-senders', 'jane@example.org|custom.test')
+        self.assertEqual(raised.exception.type, 'forbidden')
+
+    def test_delete_ignores_ids_that_are_already_gone(self):
+        client, requests_seen = self.build_client(
+            [['x:MemoryLookupKey/set', {'destroyed': ['a'], 'notDestroyed': {'b': {'type': 'notFound'}}}]]
+        )
+
+        client.delete_lookup_key(['a', 'b'])
+
+        self.assertEqual(requests_seen[0].method_calls[0].arguments, {'accountId': 'admin-id', 'destroy': ['a', 'b']})
+
+    def test_delete_raises_when_stalwart_refuses(self):
+        client, _ = self.build_client([['x:MemoryLookupKey/set', {'notDestroyed': {'a': {'type': 'forbidden'}}}]])
+
+        with self.assertRaises(LookupKeySetError):
+            client.delete_lookup_key('a')
+
+    def test_delete_without_ids_makes_no_request(self):
+        client, requests_seen = self.build_client()
+
+        client.delete_lookup_key([])
+
+        self.assertEqual(requests_seen, [])
+
+    @override_settings(STALWART_LOOKUP_KEY_PAGE_SIZE=2)
+    def test_list_pages_through_the_namespace_and_skips_other_namespaces(self):
+        def entry(pkid, key, namespace='wildcard-senders'):
+            return {'id': pkid, 'namespace': namespace, 'key': key, 'isGlobPattern': False}
+
+        client, requests_seen = self.build_client(
+            [
+                ['x:MemoryLookupKey/query', {'ids': ['1', '2']}],
+                ['x:MemoryLookupKey/get', {'list': [entry('1', 'a|one.test'), entry('2', 'x', 'other')]}],
+            ],
+            [
+                ['x:MemoryLookupKey/query', {'ids': ['3']}],
+                ['x:MemoryLookupKey/get', {'list': [entry('3', 'b|two.test')]}],
+            ],
+        )
+
+        self.assertEqual(client.list_lookup_keys('wildcard-senders'), {'a|one.test': '1', 'b|two.test': '3'})
+
+        self.assertEqual([r.method_calls[0].arguments['position'] for r in requests_seen], [0, 2])
+        self.assertEqual(requests_seen[0].method_calls[0].arguments['filter'], {'namespace': 'wildcard-senders'})
+
+    @patch('thunderbird_accounts.mail.clients.mail_client_jmap.uuid.uuid4', return_value='temp')
+    def test_reload_creates_a_reload_lookup_stores_action(self, _uuid4: MagicMock):
+        client, requests_seen = self.build_client([['x:Action/set', {'created': {'temp': {'id': 'action-id'}}}]])
+
+        client.reload_lookup_stores()
+
+        invocation = requests_seen[0].method_calls[0]
+        self.assertEqual(invocation.name, 'x:Action/set')
+        self.assertEqual(invocation.arguments['create'], {'temp': {'@type': 'ReloadLookupStores'}})
+
+    @patch('thunderbird_accounts.mail.clients.mail_client_jmap.uuid.uuid4', return_value='temp')
+    def test_reload_raises_when_stalwart_does_not_run_it(self, _uuid4: MagicMock):
+        client, _ = self.build_client([['x:Action/set', {'notCreated': {'temp': {'type': 'forbidden'}}}]])
+
+        with self.assertRaises(LookupKeySetError):
+            client.reload_lookup_stores()
