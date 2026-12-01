@@ -32,4 +32,4 @@ else
     CMD="$CMD $ARGS"
 fi
 
-$CMD
+exec $CMD
