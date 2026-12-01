@@ -416,19 +416,24 @@ def create_stalwart_account(
 
     if stalwart_account is not None:
         stalwart_pkid = stalwart_account.get('id')
-        # Activation can queue this task more than once per user. A principal already linked to this
-        # user's Account is a completed earlier run; any other principal is an orphan (#1239).
-        if (
-            stalwart_pkid is not None
-            and Account.objects.filter(user=user, name=user.username, stalwart_id=str(stalwart_pkid)).exists()
-        ):
-            logging.info(f'[create_stalwart_account] Account [{user.uuid}] is already provisioned, skipping.')
+        # Activation can queue this task more than once per user. Only a principal already linked to this
+        # user's Account counts as an earlier run; any other existing principal fails (#1239).
+        linked_account = (
+            Account.objects.filter(user=user, name=user.username, stalwart_id=str(stalwart_pkid)).first()
+            if stalwart_pkid is not None
+            else None
+        )
+        if linked_account:
+            logging.info(f'[create_stalwart_account] Account [{user.uuid}] is already provisioned, skipping create.')
+            # The earlier run may have stopped after linking the Account, so re-apply its idempotent steps.
+            _save_stalwart_email_rows(linked_account, user.username, emails[1:])
+            grant_mail_access_role.delay(oidc_id)
             return {
                 'oidc_id': oidc_id,
                 'stalwart_pkid': stalwart_pkid,
                 'user_uuid': user.uuid,
                 'task_status': TaskReturnStatus.SUCCESS,
-                'already_provisioned': True,
+                'skipped': True,
             }
 
         logging.error(f'[create_stalwart_account] Account [{user.uuid}] already exists in Stalwart!')
@@ -477,21 +482,7 @@ def create_stalwart_account(
         account.stalwart_created_at = now
         account.save()
 
-    Email.objects.update_or_create(
-        address=user.username,
-        create_defaults={
-            'type': Email.EmailType.PRIMARY.value,
-            'account_id': account.uuid,
-        },
-    )
-    for alias in emails[1:]:
-        Email.objects.update_or_create(
-            address=alias,
-            create_defaults={
-                'type': Email.EmailType.ALIAS.value,
-                'account_id': account.uuid,
-            },
-        )
+    _save_stalwart_email_rows(account, user.username, emails[1:])
 
     grant_mail_access_role.delay(oidc_id)
 
@@ -504,7 +495,27 @@ def create_stalwart_account(
         'stalwart_pkid': pkid,
         'user_uuid': user.uuid,
         'task_status': TaskReturnStatus.SUCCESS,
+        'skipped': False,
     }
+
+
+def _save_stalwart_email_rows(account: Account, primary_address: str, aliases: list[str]):
+    """Create the primary and alias Email rows for ``account`` if they don't exist."""
+    Email.objects.update_or_create(
+        address=primary_address,
+        create_defaults={
+            'type': Email.EmailType.PRIMARY.value,
+            'account_id': account.uuid,
+        },
+    )
+    for alias in aliases:
+        Email.objects.update_or_create(
+            address=alias,
+            create_defaults={
+                'type': Email.EmailType.ALIAS.value,
+                'account_id': account.uuid,
+            },
+        )
 
 
 class VerifyCustomDomainTask(PatientExternalServiceTask):
