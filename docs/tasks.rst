@@ -56,26 +56,47 @@ Queues
 
 Tasks run on the default ``celery`` queue unless ``CELERY_TASK_ROUTES`` in ``settings.py`` sends
 them elsewhere. Paddle webhook processing (``paddle_transaction_event``,
-``paddle_subscription_event``) and the activation steps it triggers (``create_stalwart_account``,
-``grant_mail_access_role``) run on the ``billing`` queue (``CELERY_BILLING_QUEUE``), so a backlog
-of other work can't hold up a paid user's activation.
+``paddle_subscription_event``), the activation steps it triggers (``create_stalwart_account``,
+``grant_mail_access_role``) and ``report_queue_depths`` run on the billing queue
+(``CELERY_BILLING_QUEUE``, default ``billing``). They take turns with the default queue instead of
+waiting behind its whole backlog.
 
-A worker started without ``--queues`` consumes every queue in ``CELERY_TASK_QUEUES``. To run a
-dedicated billing worker, start it with ``CELERY_WORKER_QUEUES=billing`` and ``TBA_CELERY_BEAT=no``
-(see ``scripts/entry.sh``). Exactly one worker deployment must keep beat enabled.
+A worker started without ``--queues`` consumes every queue in ``CELERY_TASK_QUEUES``, so one
+worker deployment handles both. For reserved billing capacity, run a second deployment with
+``CELERY_WORKER_QUEUES=billing`` and ``TBA_CELERY_BEAT=no`` (see ``scripts/entry.sh``), then set
+``CELERY_WORKER_QUEUES=celery`` on the main deployment so its busy processes stop reserving
+billing tasks. Exactly one worker deployment keeps beat enabled.
 
-Worker tunables, all read from the environment:
+Settings, all read from the environment:
 
- - ``CELERY_WORKER_QUEUES``: comma-separated queues to consume. Unset consumes all of them.
- - ``CELERY_WORKER_CONCURRENCY``: worker processes. Unset uses the CPU count.
+ - ``CELERY_BILLING_QUEUE``: name of the billing queue. Defaults to ``billing``.
+ - ``CELERY_ROUTE_BILLING_TASKS``: ``false`` sends billing tasks to the default queue again.
+   Workers still consume the billing queue, so it drains. Defaults to ``true``.
+ - ``CELERY_WORKER_QUEUES``: comma-separated queues a worker consumes. Unset consumes all of them.
+ - ``CELERY_WORKER_CONCURRENCY``: worker processes. Unset uses the node's CPU count, so set it
+   explicitly in deployments.
  - ``CELERY_WORKER_PREFETCH_MULTIPLIER``: messages each process reserves ahead. Defaults to ``1``.
  - ``CELERY_QUEUE_DEPTH_REPORT_SECONDS``: interval of the queue depth report. Defaults to ``60``.
+ - ``TBA_CELERY_BEAT``: ``no`` starts the worker without the embedded beat scheduler.
 
-Every task logs ``[celery-queue-wait] task=<name> queue=<queue> wait_seconds=<float>`` when it
-starts, measured from when it was published (or from its ETA, for retries and countdowns).
-``report_queue_depths`` runs on the billing queue and logs
-``[celery-queue-depth] queue=<queue> depth=<int>`` for each queue. Alert rules parse these lines,
-so keep the format stable.
+Rolling back
+------------
+
+Workers from before the billing queue existed don't consume it. Before rolling back to such an
+image, set ``CELERY_ROUTE_BILLING_TASKS=false`` and wait until the billing queue's depth is 0.
+
+Queue monitoring
+----------------
+
+Tasks published by this version log
+``[celery-queue-wait] task=<name> queue=<queue> wait_seconds=<float>`` when they start. The wait
+is measured from publish time, or from the ETA for retries and countdowns. ``report_queue_depths``
+logs ``[celery-queue-depth] queue=<queue> depth=<int>`` for each queue. The depth counts waiting
+messages only, not those a worker has reserved or is holding for a future ETA.
+
+These lines are meant for log-based alerting. A starved billing queue, a stuck worker or a
+stopped beat produce no depth lines at all, so an alert on them must treat missing data as
+alerting.
 
 Using a task
 ===============
