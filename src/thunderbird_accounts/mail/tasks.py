@@ -6,6 +6,7 @@ import requests
 import sentry_sdk
 from celery import shared_task
 from django.conf import settings
+from django.core.cache import cache
 from django.core.exceptions import ImproperlyConfigured
 
 from thunderbird_accounts.authentication.models import User
@@ -356,8 +357,6 @@ def create_stalwart_account(
     app_password: Optional[str] = None,
     quota: Optional[int] = None,
 ):
-    from thunderbird_accounts.subscription.tasks import add_subscriber_to_mailchimp_list
-
     """Creates a Stalwart Account with the given parameters. OIDC ID is currently just used for error logging,
     but is still required. App Passwords can be set now, or later.
 
@@ -386,6 +385,33 @@ def create_stalwart_account(
         ],
     ]
 
+    lock_key = f'create-stalwart-account-lock:{user.uuid}'
+    if not cache.add(lock_key, 1, timeout=settings.CREATE_STALWART_ACCOUNT_LOCK_SECONDS):
+        logging.info(f'[create_stalwart_account] Account [{user.uuid}] is being provisioned by another run, retrying.')
+        raise self.retry(countdown=settings.CREATE_STALWART_ACCOUNT_LOCK_RETRY_SECONDS)
+
+    try:
+        return _provision_stalwart_account(
+            stalwart, user, oidc_id, username, email, emails, full_name, app_password, quota
+        )
+    finally:
+        cache.delete(lock_key)
+
+
+def _provision_stalwart_account(
+    stalwart,
+    user: User,
+    oidc_id: str,
+    username: str,
+    email: str,
+    emails: list[str],
+    full_name: Optional[str],
+    app_password: Optional[str],
+    quota: Optional[int],
+):
+    from thunderbird_accounts.subscription.tasks import add_subscriber_to_mailchimp_list
+
+    domain = email.split('@')[1]
     _stalwart_check_or_create_domain_entry(stalwart, domain)
     for alias in emails[1:]:
         _domain = alias.split('@')[1]
@@ -415,13 +441,45 @@ def create_stalwart_account(
         )
 
     if stalwart_account is not None:
+        stalwart_pkid = stalwart_account.get('id')
+        # Never adopt a principal that isn't already linked to this user's Account (#1239).
+        linked_account = (
+            Account.objects.filter(user=user, name=user.username, stalwart_id=stalwart_pkid).first()
+            if stalwart_pkid is not None and username == user.username
+            else None
+        )
+        if linked_account:
+            held_addresses = _principal_addresses(stalwart_account)
+            repaired = _save_account_email_rows(
+                linked_account, user.username, [alias for alias in emails[1:] if alias.lower() in held_addresses]
+            )
+            grant_mail_access_role.delay(oidc_id)
+            if repaired:
+                logging.warning(
+                    f'[create_stalwart_account] Account [{user.uuid}] was linked without a primary Email row, repaired.'
+                )
+                if settings.USE_MAILCHIMP:
+                    add_subscriber_to_mailchimp_list.delay(str(user.uuid))
+            else:
+                logging.info(
+                    f'[create_stalwart_account] Account [{user.uuid}] is already provisioned, skipping create.'
+                )
+            return {
+                'oidc_id': oidc_id,
+                'stalwart_pkid': stalwart_pkid,
+                'user_uuid': user.uuid,
+                'task_status': TaskReturnStatus.SUCCESS,
+                'skipped': True,
+                'repaired': repaired,
+            }
+
         logging.error(f'[create_stalwart_account] Account [{user.uuid}] already exists in Stalwart!')
         raise TaskFailed(
             str('Account already exists in Stalwart'),
             {
                 'oidc_id': oidc_id,
                 'user_uuid': user.uuid,
-                'stalwart_pkid': stalwart_account.get('id'),
+                'stalwart_pkid': stalwart_pkid,
             },
         )
 
@@ -461,21 +519,7 @@ def create_stalwart_account(
         account.stalwart_created_at = now
         account.save()
 
-    Email.objects.update_or_create(
-        address=user.username,
-        create_defaults={
-            'type': Email.EmailType.PRIMARY.value,
-            'account_id': account.uuid,
-        },
-    )
-    for alias in emails[1:]:
-        Email.objects.update_or_create(
-            address=alias,
-            create_defaults={
-                'type': Email.EmailType.ALIAS.value,
-                'account_id': account.uuid,
-            },
-        )
+    _save_account_email_rows(account, user.username, emails[1:])
 
     grant_mail_access_role.delay(oidc_id)
 
@@ -488,7 +532,39 @@ def create_stalwart_account(
         'stalwart_pkid': pkid,
         'user_uuid': user.uuid,
         'task_status': TaskReturnStatus.SUCCESS,
+        'skipped': False,
+        'repaired': False,
     }
+
+
+def _principal_addresses(stalwart_account) -> set[str]:
+    if isinstance(stalwart_account, dict):
+        addresses = stalwart_account.get('emails') or []
+    else:
+        addresses = [
+            stalwart_account.email_address,
+            *(alias.full_address for alias in (stalwart_account.aliases or {}).values()),
+        ]
+    return {address.lower() for address in addresses if address}
+
+
+def _save_account_email_rows(account: Account, primary_address: str, aliases: list[str]) -> bool:
+    _, primary_created = Email.objects.update_or_create(
+        address=primary_address,
+        create_defaults={
+            'type': Email.EmailType.PRIMARY.value,
+            'account_id': account.uuid,
+        },
+    )
+    for alias in aliases:
+        Email.objects.update_or_create(
+            address=alias,
+            create_defaults={
+                'type': Email.EmailType.ALIAS.value,
+                'account_id': account.uuid,
+            },
+        )
+    return primary_created
 
 
 class VerifyCustomDomainTask(PatientExternalServiceTask):
