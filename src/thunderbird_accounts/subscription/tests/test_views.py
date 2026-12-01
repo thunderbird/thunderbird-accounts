@@ -273,6 +273,52 @@ class PaddleTransactionCompleteCase(TestCase):
 
         self._test_doneish_by_status(Transaction.StatusValues.COMPLETED, True)
 
+    def _post_completed_with_payment_type(self, payment_type):
+        self.set_paddle_transaction_session_data(payment_type)
+
+        with patch('thunderbird_accounts.subscription.decorators.Client', MagicMock()) as paddle_client_mock:
+            status_mock = MagicMock()
+            status_mock.status = Transaction.StatusValues.PAID
+            paddle_client_mock().transactions.get.return_value = status_mock
+
+            return self.client.post(self.url, follow=False)
+
+    @override_settings(IS_DEV=False)
+    def test_popup_payment_types_close_the_window(self):
+        payment_types = [
+            'paypal',
+            'alipay',
+            'bancontact',
+            'blik',
+            'ideal',
+            'mb-way',
+            'south-korea-local-card',
+            'kakao-pay',
+            'naver-pay',
+            'samsung-pay',
+            'payco',
+            'pix',
+            'upi',
+            'mb_way',
+            'south_korea_local_card',
+            'kakao_pay',
+            'naver_pay',
+            'samsung_pay',
+        ]
+        for payment_type in payment_types:
+            with self.subTest(payment_type=payment_type):
+                response = self._post_completed_with_payment_type(payment_type)
+                self.assertEqual(response.status_code, 200)
+                self.assertTemplateUsed(response, 'close_window.html')
+
+    @override_settings(IS_DEV=False)
+    def test_non_popup_payment_types_redirect(self):
+        for payment_type in ['card', 'apple-pay', 'google-pay', 'apple_pay', 'unknown', 'none', 123, ['paypal']]:
+            with self.subTest(payment_type=payment_type):
+                response = self._post_completed_with_payment_type(payment_type)
+                self.assertEqual(response.status_code, 302)
+                self.assertEqual(response.url, '/subscribe')
+
 
 class ActiveSubscriptionRequiredViewTestCase(TestCase):
     def setUp(self):
