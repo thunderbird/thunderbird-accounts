@@ -12,7 +12,7 @@ from thunderbird_accounts.core.tests.utils import build_stalwart_account
 from thunderbird_accounts.mail.clients.jmap_client import JMAPClient
 from thunderbird_accounts.mail.exceptions import JMapOriginMismatchError, StalwartError
 from thunderbird_accounts.mail.clients.mail_client_jmap import MailClientAdminJMAP, MailClientUserJMAP
-from thunderbird_accounts.mail.exceptions import AccountSetError, AppPasswordSetError
+from thunderbird_accounts.mail.exceptions import AccountSetError, AppPasswordSetError, IdentitySetError
 from thunderbird_accounts.mail.tests.test_clients.test_legacy import (
     TestMailClientCheckDomainDNS,
 )
@@ -736,6 +736,94 @@ class TestAccountOperations(SimpleTestCase):
 
         _, update = self.mail_client.update_account.call_args.args
         self.assertEqual(update.model_dump(exclude_unset=True), {'name': 'renamed', 'domainId': 'primary-domain'})
+
+    def _identity_responses(self, identities: list[dict], set_arguments: dict | None = None) -> list[JMapResponse]:
+        responses = [
+            JMapResponse(
+                method_responses=[
+                    Invocation(name='x:Account/query', arguments={'ids': ['c'], 'total': 1}, method_call_id='0')
+                ],
+                session_state='a',
+            ),
+            JMapResponse(
+                method_responses=[Invocation(name='Identity/get', arguments={'list': identities}, method_call_id='0')],
+                session_state='a',
+            ),
+        ]
+        if set_arguments is not None:
+            responses.append(
+                JMapResponse(
+                    method_responses=[Invocation(name='Identity/set', arguments=set_arguments, method_call_id='0')],
+                    session_state='a',
+                )
+            )
+        return responses
+
+    def test_rename_identities_updates_only_identities_with_the_old_name(self):
+        self.mail_client.client.request = MagicMock(
+            side_effect=self._identity_responses(
+                [
+                    {'id': 'i1', 'name': 'Old Name'},
+                    {'id': 'i2', 'name': 'Custom Work Name'},
+                    {'id': 'i3', 'name': 'Old Name'},
+                ],
+                {'updated': {'i1': None, 'i3': None}},
+            )
+        )
+
+        renamed = self.mail_client.rename_identities('person@example.org', 'Old Name', 'New Name')
+
+        self.assertEqual(renamed, 2)
+        get_call, set_call = [
+            request.args[0].method_calls[0] for request in self.mail_client.client.request.call_args_list[1:]
+        ]
+        self.assertEqual(get_call.name, 'Identity/get')
+        self.assertEqual(get_call.arguments['accountId'], 'c')
+        self.assertEqual(set_call.name, 'Identity/set')
+        self.assertEqual(
+            set_call.arguments,
+            {'accountId': 'c', 'update': {'i1': {'name': 'New Name'}, 'i3': {'name': 'New Name'}}},
+        )
+
+    def test_rename_identities_sends_no_update_when_nothing_matches(self):
+        self.mail_client.client.request = MagicMock(
+            side_effect=self._identity_responses([{'id': 'i1', 'name': 'Custom Work Name'}])
+        )
+
+        renamed = self.mail_client.rename_identities('person@example.org', 'Old Name', 'New Name')
+
+        self.assertEqual(renamed, 0)
+        self.assertEqual(self.mail_client.client.request.call_count, 2)
+
+    def test_rename_identities_sends_nothing_when_the_name_is_unchanged(self):
+        self.mail_client.client.request = MagicMock()
+
+        renamed = self.mail_client.rename_identities('person@example.org', 'Same Name', 'Same Name')
+
+        self.assertEqual(renamed, 0)
+        self.mail_client.client.request.assert_not_called()
+
+    def test_rename_identities_raises_when_stalwart_rejects_the_update(self):
+        self.mail_client.client.request = MagicMock(
+            side_effect=self._identity_responses(
+                [{'id': 'i1', 'name': 'Old Name'}],
+                {'notUpdated': {'i1': {'type': 'forbidden', 'description': 'Not allowed.'}}},
+            )
+        )
+
+        with self.assertRaises(IdentitySetError):
+            self.mail_client.rename_identities('person@example.org', 'Old Name', 'New Name')
+
+    def test_rename_identities_raises_on_a_method_level_error(self):
+        responses = self._identity_responses([])
+        responses[1] = JMapResponse(
+            method_responses=[Invocation(name='error', arguments={'type': 'forbidden'}, method_call_id='0')],
+            session_state='a',
+        )
+        self.mail_client.client.request = MagicMock(side_effect=responses)
+
+        with self.assertRaises(IdentitySetError):
+            self.mail_client.rename_identities('person@example.org', 'Old Name', 'New Name')
 
     def test_update_account_raises_when_stalwart_rejects_the_patch(self):
         self.mail_client.client.request = MagicMock(

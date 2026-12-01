@@ -1,5 +1,5 @@
 import datetime
-from thunderbird_accounts.mail.exceptions import AccountSetError, DomainNotFoundError
+from thunderbird_accounts.mail.exceptions import AccountSetError, DomainNotFoundError, IdentitySetError
 from django.utils.crypto import get_random_string
 from thunderbird_accounts.subscription.models import Plan, Subscription
 import json
@@ -16,7 +16,7 @@ from django.utils.translation import gettext_lazy as _
 
 from thunderbird_accounts.authentication.exceptions import UpdateUserError
 from thunderbird_accounts.authentication.models import User
-from thunderbird_accounts.core.tests.utils import oidc_force_login
+from thunderbird_accounts.core.tests.utils import build_stalwart_account, oidc_force_login
 from thunderbird_accounts.mail.clients import DomainVerificationErrors, StaleDNSRecordCode
 from thunderbird_accounts.mail.domain_verification import acquire_verification_lock, release_verification_lock
 from thunderbird_accounts.mail.models import Account, Domain, Email
@@ -238,6 +238,44 @@ class DisplayNameApiTestCase(TestCase):
         self.assertEqual(self.user.display_name, 'New Name')
         self.assertEqual(self.user.first_name, 'New Name')
         self.assertEqual(self.user.last_name, '')
+
+    @patch('thunderbird_accounts.mail.display_name.KeycloakClient')
+    @patch('thunderbird_accounts.mail.display_name.MailClient')
+    def test_identities_named_after_the_old_stalwart_name_are_renamed(self, mock_mail_client_cls, mock_keycloak_cls):
+        self.user.display_name = 'Keycloak Name'
+        self.user.save()
+        mail_client = mock_mail_client_cls.return_value
+        mail_client.get_account.return_value = build_stalwart_account()
+        mail_client.get_account.return_value.description = 'Stalwart Name'
+
+        response = self._post('New Name')
+
+        self.assertEqual(response.status_code, 200)
+        mail_client.rename_identities.assert_called_once_with(self.primary_email, 'Stalwart Name', 'New Name')
+
+    @patch('thunderbird_accounts.mail.display_name.KeycloakClient')
+    @patch('thunderbird_accounts.mail.display_name.MailClient')
+    def test_identities_named_after_the_address_are_renamed_when_the_account_had_no_name(
+        self, mock_mail_client_cls, mock_keycloak_cls
+    ):
+        mail_client = mock_mail_client_cls.return_value
+        mail_client.get_account.return_value = {'description': None}
+
+        response = self._post('New Name')
+
+        self.assertEqual(response.status_code, 200)
+        mail_client.rename_identities.assert_called_once_with(self.primary_email, self.primary_email, 'New Name')
+
+    @patch('thunderbird_accounts.mail.display_name.KeycloakClient')
+    @patch('thunderbird_accounts.mail.display_name.MailClient')
+    def test_a_failed_identity_rename_does_not_fail_the_save(self, mock_mail_client_cls, mock_keycloak_cls):
+        mock_mail_client_cls.return_value.rename_identities.side_effect = IdentitySetError('forbidden', None, None)
+
+        response = self._post('New Name')
+
+        self.assertEqual(response.status_code, 200)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.display_name, 'New Name')
 
     @patch('thunderbird_accounts.mail.display_name.KeycloakClient')
     @patch('thunderbird_accounts.mail.display_name.MailClient')
