@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { checkPaymentStatus } from './api';
 
@@ -7,9 +7,13 @@ const jsonResponse = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
 describe('checkPaymentStatus', () => {
+  beforeEach(() => {
+    (window as any)._page = { csrfToken: 'page-token' };
+  });
+
   afterEach(() => {
     vi.unstubAllGlobals();
-    document.cookie = 'csrftoken=; expires=Thu, 01 Jan 1970 00:00:00 GMT';
+    vi.restoreAllMocks();
   });
 
   it.each([
@@ -23,18 +27,18 @@ describe('checkPaymentStatus', () => {
     expect(await checkPaymentStatus()).toBe(expected);
   });
 
-  it('does not follow redirects and sends the current CSRF cookie', async () => {
-    window._page = { csrfToken: 'page-token' };
-    document.cookie = 'csrftoken=cookie-token';
+  it('posts to is-done without following redirects', async () => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ status: 'draft' }));
     vi.stubGlobal('fetch', fetchMock);
 
     await checkPaymentStatus();
 
-    const options = fetchMock.mock.calls[0][1] as RequestInit;
+    const [url, options] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('/api/v1/subscription/paddle/tx/is-done/');
     expect(options.method).toBe('POST');
     expect(options.redirect).toBe('manual');
-    expect(new Headers(options.headers).get('X-CSRFToken')).toBe('cookie-token');
+    expect(options.signal).toBeInstanceOf(AbortSignal);
+    expect(new Headers(options.headers).get('X-CSRFToken')).toBe('page-token');
   });
 
   it('treats a redirect as a lost session', async () => {
@@ -48,15 +52,21 @@ describe('checkPaymentStatus', () => {
     expect(await checkPaymentStatus()).toBe('session-lost');
   });
 
-  it('treats a JSON auth error as a lost session', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ type: 'auth_error', error: 'expired' }, 403)));
+  it('treats a JSON auth error as a lost session without navigating', async () => {
+    const body = { type: 'auth_error', error: 'expired', refresh_url: '/oidc/authenticate/' };
+    const assign = vi.fn();
+    vi.stubGlobal('location', { ...window.location, assign });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(body, 403)));
+
     expect(await checkPaymentStatus()).toBe('session-lost');
+    expect(assign).not.toHaveBeenCalled();
   });
 
   it.each([
-    ['a server error', () => Promise.resolve(new Response('oops', { status: 500 }))],
+    ['a server error', () => Promise.resolve(jsonResponse({ status: 'paid' }, 500))],
     ['a non-JSON body', () => Promise.resolve(new Response('<html></html>', { status: 200 }))],
     ['a network failure', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['a timeout', () => Promise.reject(new DOMException('timed out', 'TimeoutError'))],
   ])('treats %s as a retryable error', async (_label, fetchImpl) => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.stubGlobal('fetch', vi.fn().mockImplementation(fetchImpl));
