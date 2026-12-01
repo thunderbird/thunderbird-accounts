@@ -16,6 +16,7 @@ from thunderbird_accounts.celery.retry import (
     raise_retryable_external_service_error,
     retry_transient_external_service_errors,
 )
+from thunderbird_accounts.mail import wildcard_senders
 from thunderbird_accounts.mail.clients import MailClient
 from thunderbird_accounts.mail.dkim import (
     CloudflareDNSClient,
@@ -58,6 +59,21 @@ def _stalwart_check_or_create_domain_entry(stalwart, domain):
         stalwart.create_dkim(domain)
 
 
+def _catch_all_domain_changes(fn_name, emails) -> tuple[list[str], list[str]]:
+    """The domain names whose catch-all the stalwart.*_email_addresses call ``fn_name`` removes and adds."""
+    if 'replace_email_addresses' in fn_name:
+        old_addresses, new_addresses = [email[0] for email in emails], [email[1] for email in emails]
+    elif 'delete_email_addresses' in fn_name:
+        old_addresses, new_addresses = emails, []
+    else:
+        old_addresses, new_addresses = [], emails
+
+    def domain_names(addresses):
+        return [address[1:].lower() for address in addresses if wildcard_senders.is_catch_all_address(address)]
+
+    return domain_names(old_addresses), domain_names(new_addresses)
+
+
 def _base_email_address_to_stalwart_account(fn_name, username, emails):
     """A slightly annoying generic stalwart.*_email_addresses caller.
     They were all the same except for like 1 difference so might as well bundle them up."""
@@ -87,7 +103,16 @@ def _base_email_address_to_stalwart_account(fn_name, username, emails):
             },
         )
 
+    # Catch-all changes carry the right to send from any address on the domain. The key goes before its
+    # catch-all does, and is added only once the catch-all is in place.
+    removed, added = _catch_all_domain_changes(fn_name, emails)
+    for domain in Domain.objects.filter(name__in=removed, user__username=username):
+        wildcard_senders.remove_domain(domain, stalwart)
+
     fn(username, emails)
+
+    for domain in Domain.objects.filter(name__in=added, user__username=username):
+        wildcard_senders.add_domain(domain, stalwart, primary_email=username)
 
     # Update our main account
     try:
@@ -565,6 +590,23 @@ def _save_account_email_rows(account: Account, primary_address: str, aliases: li
             },
         )
     return primary_created
+
+
+@shared_task(bind=True)
+def reconcile_wildcard_senders(self):
+    """Periodic repair of Stalwart's wildcard senders lookup. Its first run creates the keys for catch-alls
+    that predate the lookup."""
+    if not wildcard_senders.is_enabled():
+        return {'task_status': TaskReturnStatus.SUCCESS, 'skipped': True}
+
+    result = wildcard_senders.reconcile()
+    if result['removed']:
+        # A key without a catch-all is a send right nothing accounts for.
+        logging.warning(f'[reconcile_wildcard_senders] Removed unaccounted keys: {result["removed"]}')
+    if result['created']:
+        logging.info(f'[reconcile_wildcard_senders] Created missing keys: {result["created"]}')
+
+    return {**result, 'task_status': TaskReturnStatus.SUCCESS}
 
 
 class VerifyCustomDomainTask(PatientExternalServiceTask):
