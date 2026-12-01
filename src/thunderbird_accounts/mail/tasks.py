@@ -415,13 +415,29 @@ def create_stalwart_account(
         )
 
     if stalwart_account is not None:
+        stalwart_pkid = stalwart_account.get('id')
+        # Activation can queue this task more than once per user. A principal already linked to this
+        # user's Account is a completed earlier run; any other principal is an orphan (#1239).
+        if (
+            stalwart_pkid is not None
+            and Account.objects.filter(user=user, name=user.username, stalwart_id=str(stalwart_pkid)).exists()
+        ):
+            logging.info(f'[create_stalwart_account] Account [{user.uuid}] is already provisioned, skipping.')
+            return {
+                'oidc_id': oidc_id,
+                'stalwart_pkid': stalwart_pkid,
+                'user_uuid': user.uuid,
+                'task_status': TaskReturnStatus.SUCCESS,
+                'already_provisioned': True,
+            }
+
         logging.error(f'[create_stalwart_account] Account [{user.uuid}] already exists in Stalwart!')
         raise TaskFailed(
             str('Account already exists in Stalwart'),
             {
                 'oidc_id': oidc_id,
                 'user_uuid': user.uuid,
-                'stalwart_pkid': stalwart_account.get('id'),
+                'stalwart_pkid': stalwart_pkid,
             },
         )
 

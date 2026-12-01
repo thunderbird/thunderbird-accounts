@@ -500,6 +500,86 @@ class CreateStalwartAccountTestCase(TaskTestCase):
 
             grant_role_mock.assert_not_called()
 
+    def test_second_run_for_same_user_is_a_no_op(self, grant_role_mock):
+        """A duplicate queued run after a successful one succeeds without creating or re-linking anything."""
+        with patch('thunderbird_accounts.mail.tasks.MailClient', Mock()) as mail_client_mock:
+            mock_stalwart_pkid = 'ipy'
+            username_and_email = f'test_user@{settings.PRIMARY_EMAIL_DOMAIN}'
+            oidc_id = '1234'
+
+            instance_mock = Mock()
+            instance_mock.create_account.return_value = mock_stalwart_pkid
+            instance_mock.get_account.side_effect = [
+                AccountNotFoundError(username_and_email),
+                build_stalwart_account(account_id=mock_stalwart_pkid, email_address=username_and_email),
+            ]
+            mail_client_mock.return_value = instance_mock
+            user = User.objects.create(oidc_id=oidc_id, username=username_and_email, email=username_and_email)
+
+            first = tasks.create_stalwart_account.run(
+                oidc_id=oidc_id, username=username_and_email, email=username_and_email
+            )
+            account = Account.objects.get(user=user)
+            stalwart_updated_at = account.stalwart_updated_at
+
+            second = tasks.create_stalwart_account.run(
+                oidc_id=oidc_id, username=username_and_email, email=username_and_email
+            )
+
+            self.assertEqual('success', first['task_status'])
+            self.assertEqual('success', second['task_status'])
+            self.assertTrue(second['already_provisioned'])
+            self.assertEqual(mock_stalwart_pkid, second['stalwart_pkid'])
+            self.assertEqual(user.uuid, second['user_uuid'])
+
+            instance_mock.create_account.assert_called_once()
+            grant_role_mock.assert_called_once_with(oidc_id)
+            self.assertEqual(1, Account.objects.filter(user=user).count())
+            account.refresh_from_db()
+            self.assertEqual(mock_stalwart_pkid, account.stalwart_id)
+            self.assertEqual(stalwart_updated_at, account.stalwart_updated_at)
+
+    def test_fail_if_existing_principal_is_not_the_linked_one(self, grant_role_mock):
+        """A local Account pointing at a different principal does not make the existing one safe to adopt."""
+        with patch('thunderbird_accounts.mail.tasks.MailClient', Mock()) as mail_client_mock:
+            username = f'test_user@{settings.PRIMARY_EMAIL_DOMAIN}'
+            oidc_id = '1234'
+            instance_mock = Mock()
+            instance_mock.get_account.return_value = build_stalwart_account(
+                account_id='orphan-id', email_address=username
+            )
+            mail_client_mock.return_value = instance_mock
+            user = User.objects.create(oidc_id=oidc_id, username=username, email=username)
+            Account.objects.create(name=username, active=True, quota=0, user=user, stalwart_id='other-id')
+
+            with self.assertRaises(TaskFailed) as ex:
+                tasks.create_stalwart_account.run(oidc_id=oidc_id, username=username, email=username)
+
+            self.assertEqual('orphan-id', ex.exception.other['stalwart_pkid'])
+            instance_mock.create_account.assert_not_called()
+            grant_role_mock.assert_not_called()
+
+    def test_fail_if_existing_principal_is_linked_to_another_user(self, grant_role_mock):
+        with patch('thunderbird_accounts.mail.tasks.MailClient', Mock()) as mail_client_mock:
+            username = f'test_user@{settings.PRIMARY_EMAIL_DOMAIN}'
+            oidc_id = '1234'
+            instance_mock = Mock()
+            instance_mock.get_account.return_value = build_stalwart_account(
+                account_id='shared-id', email_address=username
+            )
+            mail_client_mock.return_value = instance_mock
+            User.objects.create(oidc_id=oidc_id, username=username, email=username)
+            other_user = User.objects.create(
+                oidc_id='5678', username=f'other@{settings.PRIMARY_EMAIL_DOMAIN}', email='other@example.org'
+            )
+            Account.objects.create(name=username, active=True, quota=0, user=other_user, stalwart_id='shared-id')
+
+            with self.assertRaises(TaskFailed):
+                tasks.create_stalwart_account.run(oidc_id=oidc_id, username=username, email=username)
+
+            instance_mock.create_account.assert_not_called()
+            grant_role_mock.assert_not_called()
+
     def test_fail_if_account_lookup_raises_unexpected_error(self, grant_role_mock):
         """If get_account blows up with something other than AccountNotFoundError we should fail the
         task rather than continuing on and risk creating a duplicate account."""
