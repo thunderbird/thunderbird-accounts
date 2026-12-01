@@ -1933,7 +1933,7 @@ requires-dist = [
     { name = "mozilla-django-oidc", specifier = ">=5.0.2" },
     { name = "myst-parser", marker = "extra == 'docs'" },
     { name = "paddle-python-sdk", marker = "extra == 'subscription'", specifier = ">=1.6.0" },
-    { name = "posthog", specifier = ">=7.37.5,<8" },
+    { name = "posthog", specifier = ">=7.38.1,<8" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.3.4" },
     { name = "pydantic", extras = ["email", "timezone"], specifier = ">=2.13.4" },
     { name = "pyjwt", specifier = ">=2.15.1" },
