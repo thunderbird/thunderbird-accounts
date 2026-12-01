@@ -105,7 +105,9 @@ def is_paddle_transaction_done(request: Request):
     Also cleans up transaction id once the transaction is completed."""
     transaction_id = request.session.get(SESSION_PADDLE_TRANSACTION_ID, default=None)
     user = request.user
-    if user.is_awaiting_payment_verification:
+    # A plan with an entitled subscription is what activation sets, so it counts as done even if
+    # the Transaction row has not been written yet.
+    if user.is_awaiting_payment_verification or (user.plan_id and user.has_active_subscription):
         return JsonResponse({'status': Transaction.StatusValues.PAID.value})
 
     if not transaction_id:

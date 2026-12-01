@@ -16,6 +16,7 @@ from pathlib import Path
 from importlib.metadata import version
 
 from celery.schedules import crontab
+from kombu import Exchange, Queue
 from dotenv import load_dotenv
 import sentry_sdk
 from sentry_sdk.types import Event, Hint
@@ -591,6 +592,30 @@ CELERY_DATABASE_TASK_RETRY_BACKOFF_MAX = int(os.getenv('CELERY_DATABASE_TASK_RET
 CELERY_PATIENT_TASK_RETRY_BACKOFF_MAX = int(os.getenv('CELERY_PATIENT_TASK_RETRY_BACKOFF_MAX', '3600'))
 CELERY_PATIENT_TASK_MAX_RETRIES = int(os.getenv('CELERY_PATIENT_TASK_MAX_RETRIES', '24'))
 
+# Paddle webhook processing and the account activation it triggers run on their own queue, so a
+# backlog on the default queue (e.g. Stalwart telemetry) can't delay a paid user's activation.
+CELERY_TASK_DEFAULT_QUEUE = 'celery'
+CELERY_BILLING_QUEUE = os.getenv('CELERY_BILLING_QUEUE', 'billing')
+CELERY_TASK_ROUTES = {
+    'thunderbird_accounts.subscription.tasks.paddle_transaction_event': {'queue': CELERY_BILLING_QUEUE},
+    'thunderbird_accounts.subscription.tasks.paddle_subscription_event': {'queue': CELERY_BILLING_QUEUE},
+    'thunderbird_accounts.mail.tasks.create_stalwart_account': {'queue': CELERY_BILLING_QUEUE},
+    'thunderbird_accounts.mail.tasks.grant_mail_access_role': {'queue': CELERY_BILLING_QUEUE},
+    'thunderbird_accounts.celery.tasks.report_queue_depths': {'queue': CELERY_BILLING_QUEUE},
+}
+# A worker started without --queues consumes every queue listed here. Exchange and routing key
+# match what Celery creates for a bare queue name, so messages already queued are still consumed.
+CELERY_TASK_QUEUES = tuple(
+    Queue(name, Exchange(name), routing_key=name) for name in (CELERY_TASK_DEFAULT_QUEUE, CELERY_BILLING_QUEUE)
+)
+# 1 stops a worker process from reserving short tasks behind a long-running one.
+CELERY_WORKER_PREFETCH_MULTIPLIER = int(os.getenv('CELERY_WORKER_PREFETCH_MULTIPLIER', '1'))
+# Unset uses Celery's default (the number of CPUs).
+CELERY_WORKER_CONCURRENCY = (
+    int(os.getenv('CELERY_WORKER_CONCURRENCY')) if os.getenv('CELERY_WORKER_CONCURRENCY') else None
+)
+CELERY_QUEUE_DEPTH_REPORT_SECONDS = int(os.getenv('CELERY_QUEUE_DEPTH_REPORT_SECONDS', '60'))
+
 # Celery Beat — use redbeat for distributed locking across multiple workers.
 CELERY_BEAT_SCHEDULER = 'redbeat.RedBeatScheduler'
 # Scheduled tasks can be missed when the beat worker dies if this is set too long.
@@ -660,6 +685,12 @@ CELERY_BEAT_SCHEDULE = {
     'purge-stale-test-allow-list-entries': {
         'task': 'thunderbird_accounts.authentication.tasks.purge_stale_test_allow_list_entries',
         'schedule': crontab(),  # Every minute
+    },
+    'report-queue-depths': {
+        'task': 'thunderbird_accounts.celery.tasks.report_queue_depths',
+        'schedule': CELERY_QUEUE_DEPTH_REPORT_SECONDS,
+        # A stale depth report is useless; don't let them pile up behind a stuck worker.
+        'options': {'expires': CELERY_QUEUE_DEPTH_REPORT_SECONDS},
     },
 }
 
