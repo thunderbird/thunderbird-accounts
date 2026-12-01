@@ -14,10 +14,7 @@ fi
 # Run the app with the appropriate command
 if [[ "$TBA_CELERY" == "yes" ]]; then
     CMD="uv run celery --app thunderbird_accounts worker --loglevel INFO"
-    if [[ -n "$CELERY_WORKER_QUEUES" ]]; then
-        CMD="$CMD --queues $CELERY_WORKER_QUEUES"
-    fi
-    if [[ "${TBA_CELERY_BEAT:-yes}" == "yes" ]]; then
+    if [[ "$TBA_CELERY_BEAT" != "no" ]]; then
         CMD="$CMD --beat"
     fi
 elif [[ "$TBA_FLOWER" == "yes" ]]; then

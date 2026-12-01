@@ -45,14 +45,6 @@ def sync_plan_to_keycloak(user: User):
     )
 
 
-def mark_awaiting_payment_verification(user: User):
-    with dj_transaction.atomic():
-        locked_user = User.objects.select_for_update(skip_locked=True).filter(pk=user.uuid).first()
-        if locked_user and not locked_user.plan and not locked_user.has_active_subscription:
-            locked_user.is_awaiting_payment_verification = True
-            locked_user.save()
-
-
 def activate_subscription_features(user: User, plan: Plan):
     """Activates a plan.
     Which right now just saves the plan_id on the user, creates the mail account if one doesn't exist,

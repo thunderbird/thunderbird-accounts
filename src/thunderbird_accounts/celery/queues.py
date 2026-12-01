@@ -20,7 +20,10 @@ def _wait_seconds(request, now: float) -> float | None:
     if enqueued_at is None:
         return None
 
-    ready_at = float(enqueued_at)
+    try:
+        ready_at = float(enqueued_at)
+    except (TypeError, ValueError):
+        return None
     eta = request.get('eta')
     if eta:
         try:
