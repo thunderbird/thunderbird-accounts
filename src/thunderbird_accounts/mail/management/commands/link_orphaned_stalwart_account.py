@@ -273,7 +273,7 @@ class Command(BaseCommand):
         now = datetime.datetime.now(datetime.UTC)
         wrote = False
         with transaction.atomic():
-            locked = User.objects.select_for_update().select_related('plan').get(pk=user_id)
+            locked = User.objects.select_for_update().get(pk=user_id)
             if self._check_user(locked) != quota:
                 raise Refused('plan changed during the run')
             account = self._check_rows(locked, principal.id, addresses)

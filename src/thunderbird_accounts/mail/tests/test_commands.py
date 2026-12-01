@@ -5,7 +5,9 @@ from unittest.mock import Mock, patch
 from django.conf import settings
 from django.core.management import call_command
 from django.core.management.base import CommandError
-from django.test import TestCase, override_settings
+from django.db import connection
+from django.test import TestCase, override_settings, skipUnlessDBFeature
+from django.test.utils import CaptureQueriesContext
 
 from thunderbird_accounts.authentication.exceptions import RoleMappingError
 from thunderbird_accounts.authentication.models import User
@@ -240,6 +242,18 @@ class LinkOrphanedStalwartAccountCommandTests(TestCase):
         keycloak.grant_realm_role.assert_called_once_with('oidc-orphan', ROLE, role=ROLE_REPRESENTATION)
         self.assertIn('done', out)
         self.assertNotIn('orphan', out + err)
+
+    @skipUnlessDBFeature('has_select_for_update')
+    def test_row_lock_has_no_outer_join(self, mail_cls, keycloak_cls):
+        self._configure(mail_cls, keycloak_cls)
+
+        with CaptureQueriesContext(connection) as queries:
+            _, err, error = self._run('--apply')
+
+        self.assertIsNone(error, err)
+        locks = [query['sql'] for query in queries if 'FOR UPDATE' in query['sql']]
+        self.assertEqual(len(locks), 1)
+        self.assertNotIn('JOIN', locks[0])
 
     def test_rerun_after_success_changes_nothing(self, mail_cls, keycloak_cls):
         self._configure(mail_cls, keycloak_cls)
