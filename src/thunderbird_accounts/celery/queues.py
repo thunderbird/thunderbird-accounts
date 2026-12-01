@@ -1,11 +1,3 @@
-"""Queue lag and depth reporting for the Celery broker queues.
-
-Both log lines are parsed by log-based alert rules, so keep their format stable:
-
-* ``[celery-queue-wait] task=<name> queue=<queue> wait_seconds=<float>`` when a task starts.
-* ``[celery-queue-depth] queue=<queue> depth=<int>`` from the periodic ``report_queue_depths`` task.
-"""
-
 import datetime
 import logging
 import time
@@ -28,7 +20,6 @@ def _wait_seconds(request, now: float) -> float | None:
     if enqueued_at is None:
         return None
 
-    # A countdown/eta (including retry backoff) is intended delay, not queue lag.
     ready_at = float(enqueued_at)
     eta = request.get('eta')
     if eta:

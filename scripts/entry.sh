@@ -3,7 +3,7 @@
 # Usage:
 #   Running this script with the default options will launch the backend in an environment-ready
 #   mode. To run in development mode instead, run with TBA_DEV=yes. To run the Celery worker
-#   instead, run with TBA_CELERY=yes (optional: CELERY_WORKER_QUEUES=billing, TBA_CELERY_BEAT=no).
+#   instead, run with TBA_CELERY=yes.
 
 # In dev environments, give the DB a little extra time to come online
 if [[ "$TBA_DEV" == "yes" ]]; then
@@ -14,11 +14,9 @@ fi
 # Run the app with the appropriate command
 if [[ "$TBA_CELERY" == "yes" ]]; then
     CMD="uv run celery --app thunderbird_accounts worker --loglevel INFO"
-    # Comma-separated queue names; unset consumes every queue in CELERY_TASK_QUEUES.
     if [[ -n "$CELERY_WORKER_QUEUES" ]]; then
         CMD="$CMD --queues $CELERY_WORKER_QUEUES"
     fi
-    # Beat runs on the main worker deployment only; set TBA_CELERY_BEAT=no on extra queue workers.
     if [[ "${TBA_CELERY_BEAT:-yes}" == "yes" ]]; then
         CMD="$CMD --beat"
     fi
