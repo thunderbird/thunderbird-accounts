@@ -146,6 +146,42 @@ class PaddleCheckoutIsDoneTestCase(TestCase):
 
             instance.notifications.list.assert_not_called()
 
+    @override_settings(IS_DEV=False)
+    def test_active_plan_without_transaction_row_is_paid(self):
+        """Activation (plan set, entitled subscription) counts as done before the Transaction row exists."""
+        self.set_paddle_transaction_id()
+        self.user.plan = Plan.objects.create(name='Test Plan')
+        self.user.save()
+        Subscription.objects.create(user=self.user, status=Subscription.StatusValues.ACTIVE)
+
+        response = self.client.post(self.url, follow=False)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json().get('status'), Transaction.StatusValues.PAID.value)
+
+    @override_settings(IS_DEV=False)
+    def test_plan_without_entitled_subscription_is_not_paid(self):
+        """A leftover plan with a cancelled subscription does not short-circuit the transaction check."""
+        self.set_paddle_transaction_id()
+        self.user.plan = Plan.objects.create(name='Test Plan')
+        self.user.save()
+        Subscription.objects.create(user=self.user, status=Subscription.StatusValues.CANCELED)
+
+        response = self.client.post(self.url, follow=False)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json().get('status'), Transaction.StatusValues.DRAFT.value)
+
+    @override_settings(IS_DEV=False)
+    def test_entitled_subscription_without_plan_is_not_paid(self):
+        self.set_paddle_transaction_id()
+        Subscription.objects.create(user=self.user, status=Subscription.StatusValues.ACTIVE)
+
+        response = self.client.post(self.url, follow=False)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json().get('status'), Transaction.StatusValues.DRAFT.value)
+
 
 class PaddleInformationTestCase(TestCase):
     def setUp(self):

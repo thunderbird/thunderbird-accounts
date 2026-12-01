@@ -51,6 +51,32 @@ these base classes:
  - **PatientExternalServiceTask**: For connections with third parties where we can tolerate more
    downtime or flakiness on their end. Automatically retries on ``OperationalError`` and ``RetryableExternalServiceError``.
 
+Queues
+======
+
+Tasks run on the default ``celery`` queue unless ``CELERY_TASK_ROUTES`` in ``settings.py`` sends
+them elsewhere. Paddle webhook processing (``paddle_transaction_event``,
+``paddle_subscription_event``) and the activation steps it triggers (``create_stalwart_account``,
+``grant_mail_access_role``) run on the ``billing`` queue (``CELERY_BILLING_QUEUE``), so a backlog
+of other work can't hold up a paid user's activation.
+
+A worker started without ``--queues`` consumes every queue in ``CELERY_TASK_QUEUES``. To run a
+dedicated billing worker, start it with ``CELERY_WORKER_QUEUES=billing`` and ``TBA_CELERY_BEAT=no``
+(see ``scripts/entry.sh``). Exactly one worker deployment must keep beat enabled.
+
+Worker tunables, all read from the environment:
+
+ - ``CELERY_WORKER_QUEUES``: comma-separated queues to consume. Unset consumes all of them.
+ - ``CELERY_WORKER_CONCURRENCY``: worker processes. Unset uses the CPU count.
+ - ``CELERY_WORKER_PREFETCH_MULTIPLIER``: messages each process reserves ahead. Defaults to ``1``.
+ - ``CELERY_QUEUE_DEPTH_REPORT_SECONDS``: interval of the queue depth report. Defaults to ``60``.
+
+Every task logs ``[celery-queue-wait] task=<name> queue=<queue> wait_seconds=<float>`` when it
+starts, measured from when it was published (or from its ETA, for retries and countdowns).
+``report_queue_depths`` runs on the billing queue and logs
+``[celery-queue-depth] queue=<queue> depth=<int>`` for each queue. Alert rules parse these lines,
+so keep the format stable.
+
 Using a task
 ===============
 
