@@ -15,6 +15,7 @@ from thunderbird_accounts.mail.domain_verification import acquire_verification_l
 from thunderbird_accounts.mail.exceptions import AccountNotFoundError, HostedDkimDeleteRetry, HostedDkimPublishRetry
 from thunderbird_accounts.mail.models import Account, Domain, Email
 from thunderbird_accounts.core.tests.utils import build_mail_get_account, build_stalwart_account
+from thunderbird_accounts.mail.types import stalwart
 
 
 class TaskTestCase(TestCase):
@@ -330,6 +331,12 @@ class GrantMailAccessRoleTestCase(TaskTestCase):
 
 @patch.object(tasks.grant_mail_access_role, 'delay')
 class CreateStalwartAccountTestCase(TaskTestCase):
+    def _aliases(self, *addresses):
+        return {
+            str(i): stalwart.EmailAlias(enabled=True, name=a.split('@')[0], domain_id='d', full_address=a)
+            for i, a in enumerate(addresses)
+        }
+
     def test_success(self, grant_role_mock):
         with patch('thunderbird_accounts.mail.tasks.MailClient', Mock()) as mail_client_mock:
             mock_stalwart_pkid = 1
@@ -500,7 +507,9 @@ class CreateStalwartAccountTestCase(TaskTestCase):
 
             grant_role_mock.assert_not_called()
 
-    def test_second_run_for_same_user_is_a_no_op(self, grant_role_mock):
+    @override_settings(USE_MAILCHIMP=True)
+    @patch('thunderbird_accounts.subscription.tasks.add_subscriber_to_mailchimp_list.delay')
+    def test_second_run_for_same_user_is_a_no_op(self, mailchimp_mock, grant_role_mock):
         with patch('thunderbird_accounts.mail.tasks.MailClient', Mock()) as mail_client_mock:
             mock_stalwart_pkid = 'ipy'
             username_and_email = f'test_user@{settings.PRIMARY_EMAIL_DOMAIN}'
@@ -530,18 +539,46 @@ class CreateStalwartAccountTestCase(TaskTestCase):
             self.assertFalse(first['skipped'])
             self.assertEqual('success', second['task_status'])
             self.assertTrue(second['skipped'])
+            self.assertFalse(second['repaired'])
             self.assertEqual(mock_stalwart_pkid, second['stalwart_pkid'])
             self.assertEqual(user.uuid, second['user_uuid'])
+            self.assertEqual(oidc_id, second['oidc_id'])
 
             instance_mock.create_account.assert_called_once()
             self.assertEqual([call(oidc_id), call(oidc_id)], grant_role_mock.call_args_list)
+            mailchimp_mock.assert_called_once_with(str(user.uuid))
             self.assertEqual(1, Account.objects.filter(user=user).count())
             self.assertEqual(email_count, Email.objects.filter(account=account).count())
             account.refresh_from_db()
             self.assertEqual(mock_stalwart_pkid, account.stalwart_id)
             self.assertEqual(stalwart_updated_at, account.stalwart_updated_at)
 
-    def test_skipped_run_restores_email_rows_and_role_after_partial_run(self, grant_role_mock):
+    @override_settings(USE_MAILCHIMP=True)
+    @patch('thunderbird_accounts.subscription.tasks.add_subscriber_to_mailchimp_list.delay')
+    def test_skipped_run_repairs_a_partial_run(self, mailchimp_mock, grant_role_mock):
+        with patch('thunderbird_accounts.mail.tasks.MailClient', Mock()) as mail_client_mock:
+            username = f'test_user@{settings.PRIMARY_EMAIL_DOMAIN}'
+            email_alias = f'test_user@{settings.ALLOWED_EMAIL_DOMAINS[1]}'
+            oidc_id = '1234'
+            instance_mock = Mock()
+            instance_mock.get_account.return_value = build_stalwart_account(
+                account_id='linked-id', email_address=username, aliases=self._aliases(email_alias)
+            )
+            mail_client_mock.return_value = instance_mock
+            user = User.objects.create(oidc_id=oidc_id, username=username, email=username)
+            account = Account.objects.create(name=username, active=True, quota=0, user=user, stalwart_id='linked-id')
+
+            results = tasks.create_stalwart_account.run(oidc_id=oidc_id, username=username, email=username)
+
+            self.assertTrue(results['skipped'])
+            self.assertTrue(results['repaired'])
+            instance_mock.create_account.assert_not_called()
+            grant_role_mock.assert_called_once_with(oidc_id)
+            mailchimp_mock.assert_called_once_with(str(user.uuid))
+            self.assertEqual(Email.EmailType.PRIMARY.value, Email.objects.get(address=username, account=account).type)
+            self.assertEqual(Email.EmailType.ALIAS.value, Email.objects.get(address=email_alias, account=account).type)
+
+    def test_skipped_run_does_not_restore_an_alias_the_principal_lacks(self, grant_role_mock):
         with patch('thunderbird_accounts.mail.tasks.MailClient', Mock()) as mail_client_mock:
             username = f'test_user@{settings.PRIMARY_EMAIL_DOMAIN}'
             email_alias = f'test_user@{settings.ALLOWED_EMAIL_DOMAINS[1]}'
@@ -553,30 +590,113 @@ class CreateStalwartAccountTestCase(TaskTestCase):
             mail_client_mock.return_value = instance_mock
             user = User.objects.create(oidc_id=oidc_id, username=username, email=username)
             account = Account.objects.create(name=username, active=True, quota=0, user=user, stalwart_id='linked-id')
+            Email.objects.create(address=username, type=Email.EmailType.PRIMARY.value, account=account)
 
             results = tasks.create_stalwart_account.run(oidc_id=oidc_id, username=username, email=username)
 
             self.assertTrue(results['skipped'])
-            instance_mock.create_account.assert_not_called()
-            grant_role_mock.assert_called_once_with(oidc_id)
-            self.assertEqual(Email.EmailType.PRIMARY.value, Email.objects.get(address=username, account=account).type)
-            self.assertEqual(Email.EmailType.ALIAS.value, Email.objects.get(address=email_alias, account=account).type)
+            self.assertFalse(results['repaired'])
+            self.assertFalse(Email.objects.filter(address=email_alias).exists())
+
+    def test_skipped_run_leaves_email_rows_owned_by_another_account(self, grant_role_mock):
+        with patch('thunderbird_accounts.mail.tasks.MailClient', Mock()) as mail_client_mock:
+            username = f'test_user@{settings.PRIMARY_EMAIL_DOMAIN}'
+            email_alias = f'test_user@{settings.ALLOWED_EMAIL_DOMAINS[1]}'
+            oidc_id = '1234'
+            instance_mock = Mock()
+            instance_mock.get_account.return_value = build_stalwart_account(
+                account_id='linked-id', email_address=username, aliases=self._aliases(email_alias)
+            )
+            mail_client_mock.return_value = instance_mock
+            user = User.objects.create(oidc_id=oidc_id, username=username, email=username)
+            Account.objects.create(name=username, active=True, quota=0, user=user, stalwart_id='linked-id')
+            other_user = User.objects.create(
+                oidc_id='5678', username=f'other@{settings.PRIMARY_EMAIL_DOMAIN}', email='other@example.org'
+            )
+            other_account = Account.objects.create(
+                name=other_user.username, active=True, quota=0, user=other_user, stalwart_id='other-id'
+            )
+            other_rows = [
+                Email.objects.create(address=address, type=Email.EmailType.ALIAS.value, account=other_account)
+                for address in (username, email_alias)
+            ]
+
+            results = tasks.create_stalwart_account.run(oidc_id=oidc_id, username=username, email=username)
+
+            self.assertTrue(results['skipped'])
+            for row in other_rows:
+                row.refresh_from_db()
+                self.assertEqual(other_account.uuid, row.account_id)
+                self.assertEqual(Email.EmailType.ALIAS.value, row.type)
 
     def test_skips_when_legacy_client_returns_an_int_id(self, grant_role_mock):
         with patch('thunderbird_accounts.mail.tasks.MailClient', Mock()) as mail_client_mock:
             username = f'test_user@{settings.PRIMARY_EMAIL_DOMAIN}'
+            email_alias = f'test_user@{settings.ALLOWED_EMAIL_DOMAINS[1]}'
             oidc_id = '1234'
             instance_mock = Mock()
-            instance_mock.get_account.return_value = {'id': 42, 'name': username, 'emails': [username]}
+            instance_mock.get_account.return_value = {'id': 42, 'name': username, 'emails': [username, email_alias]}
             mail_client_mock.return_value = instance_mock
             user = User.objects.create(oidc_id=oidc_id, username=username, email=username)
-            Account.objects.create(name=username, active=True, quota=0, user=user, stalwart_id='42')
+            account = Account.objects.create(name=username, active=True, quota=0, user=user, stalwart_id='42')
 
             results = tasks.create_stalwart_account.run(oidc_id=oidc_id, username=username, email=username)
 
             self.assertTrue(results['skipped'])
             self.assertEqual(42, results['stalwart_pkid'])
+            self.assertTrue(Email.objects.filter(address=email_alias, account=account).exists())
             instance_mock.create_account.assert_not_called()
+
+    def test_fail_if_task_username_is_stale(self, grant_role_mock):
+        with patch('thunderbird_accounts.mail.tasks.MailClient', Mock()) as mail_client_mock:
+            old_username = f'old_name@{settings.PRIMARY_EMAIL_DOMAIN}'
+            username = f'test_user@{settings.PRIMARY_EMAIL_DOMAIN}'
+            oidc_id = '1234'
+            instance_mock = Mock()
+            instance_mock.get_account.return_value = build_stalwart_account(
+                account_id='linked-id', email_address=old_username
+            )
+            mail_client_mock.return_value = instance_mock
+            user = User.objects.create(oidc_id=oidc_id, username=username, email=username)
+            Account.objects.create(name=username, active=True, quota=0, user=user, stalwart_id='linked-id')
+
+            with self.assertRaises(TaskFailed):
+                tasks.create_stalwart_account.run(oidc_id=oidc_id, username=old_username, email=old_username)
+
+            grant_role_mock.assert_not_called()
+
+    def test_retries_while_another_run_holds_the_lock(self, grant_role_mock):
+        with patch('thunderbird_accounts.mail.tasks.MailClient', Mock()) as mail_client_mock:
+            username = f'test_user@{settings.PRIMARY_EMAIL_DOMAIN}'
+            oidc_id = '1234'
+            instance_mock = Mock()
+            mail_client_mock.return_value = instance_mock
+            user = User.objects.create(oidc_id=oidc_id, username=username, email=username)
+            lock_key = f'create-stalwart-account-lock:{user.uuid}'
+            cache.add(lock_key, 1)
+
+            with patch.object(tasks.create_stalwart_account, 'retry', side_effect=Retry()) as retry:
+                with self.assertRaises(Retry):
+                    tasks.create_stalwart_account.run(oidc_id=oidc_id, username=username, email=username)
+
+            retry.assert_called_once_with(countdown=settings.CREATE_STALWART_ACCOUNT_LOCK_RETRY_SECONDS)
+            instance_mock.get_account.assert_not_called()
+            self.assertIsNotNone(cache.get(lock_key))
+            cache.delete(lock_key)
+
+    def test_releases_the_lock_when_the_run_fails(self, grant_role_mock):
+        with patch('thunderbird_accounts.mail.tasks.MailClient', Mock()) as mail_client_mock:
+            username = f'test_user@{settings.PRIMARY_EMAIL_DOMAIN}'
+            oidc_id = '1234'
+            instance_mock = Mock()
+            instance_mock.get_account.side_effect = RuntimeError('stalwart is on fire')
+            mail_client_mock.return_value = instance_mock
+            user = User.objects.create(oidc_id=oidc_id, username=username, email=username)
+
+            with self.assertRaises(TaskFailed):
+                tasks.create_stalwart_account.run(oidc_id=oidc_id, username=username, email=username)
+
+            self.assertIsNone(cache.get(f'create-stalwart-account-lock:{user.uuid}'))
 
     def test_fail_if_existing_principal_is_not_the_linked_one(self, grant_role_mock):
         with patch('thunderbird_accounts.mail.tasks.MailClient', Mock()) as mail_client_mock:

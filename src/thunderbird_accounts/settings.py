@@ -767,6 +767,8 @@ WAFFLE_FLAG_CUSTOM_DOMAINS_REVAMP = 'custom-domains-revamp'
 
 # How long a queued custom domain verification blocks another one for the same domain.
 CUSTOM_DOMAIN_VERIFICATION_LOCK_SECONDS = int(os.getenv('CUSTOM_DOMAIN_VERIFICATION_LOCK_SECONDS', 300))
+CREATE_STALWART_ACCOUNT_LOCK_SECONDS = int(os.getenv('CREATE_STALWART_ACCOUNT_LOCK_SECONDS', 300))
+CREATE_STALWART_ACCOUNT_LOCK_RETRY_SECONDS = int(os.getenv('CREATE_STALWART_ACCOUNT_LOCK_RETRY_SECONDS', 30))
 
 # Outbound transactional email (Django's SMTP backend)
 EMAIL_HOST = os.getenv('EMAIL_HOST', 'localhost')
