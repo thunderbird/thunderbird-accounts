@@ -55,23 +55,25 @@ Queues
 ======
 
 Tasks run on the default ``celery`` queue unless ``CELERY_TASK_ROUTES`` in ``settings.py`` sends
-them elsewhere. Paddle webhook processing (``paddle_transaction_event``,
-``paddle_subscription_event``), the activation steps it triggers (``create_stalwart_account``,
-``grant_mail_access_role``) and ``report_queue_depths`` run on the billing queue
-(``CELERY_BILLING_QUEUE``, default ``billing``). They take turns with the default queue instead of
-waiting behind its whole backlog.
+them elsewhere:
 
-A worker started without ``--queues`` consumes every queue in ``CELERY_TASK_QUEUES``, so one
-worker deployment handles both. For reserved billing capacity, run a second deployment with
-``CELERY_WORKER_QUEUES=billing`` and ``TBA_CELERY_BEAT=no`` (see ``scripts/entry.sh``), then set
-``CELERY_WORKER_QUEUES=celery`` on the main deployment so its busy processes stop reserving
-billing tasks. Exactly one worker deployment keeps beat enabled.
+ - ``critical`` (``CELERY_CRITICAL_QUEUE``): Paddle webhook processing (``paddle_transaction_event``,
+   ``paddle_subscription_event``), the activation steps it triggers (``create_stalwart_account``,
+   ``grant_mail_access_role``) and ``report_queue_depths``.
+ - ``low`` (``CELERY_LOW_QUEUE``): telemetry (``process_stalwart_events``, ``poll_keycloak_events``).
+
+A worker started without ``--queues`` consumes every queue in ``CELERY_TASK_QUEUES`` and takes
+turns between them, so a backlog on one queue doesn't hold the others behind it. For reserved
+capacity, run a deployment per queue with ``CELERY_WORKER_QUEUES`` set to that queue and
+``TBA_CELERY_BEAT=no`` on all but one of them (see ``scripts/entry.sh``). Once a queue has its own
+deployment, remove it from the other deployments' ``CELERY_WORKER_QUEUES`` so their busy processes
+stop reserving its tasks. Exactly one worker deployment keeps beat enabled.
 
 Settings, all read from the environment:
 
- - ``CELERY_BILLING_QUEUE``: name of the billing queue. Defaults to ``billing``.
- - ``CELERY_ROUTE_BILLING_TASKS``: ``false`` sends billing tasks to the default queue again.
-   Workers still consume the billing queue, so it drains. Defaults to ``true``.
+ - ``CELERY_CRITICAL_QUEUE``, ``CELERY_LOW_QUEUE``: queue names. Default ``critical`` and ``low``.
+ - ``CELERY_TASK_ROUTING``: ``false`` sends every task to the default queue again. Workers still
+   consume the other queues, so they drain. Defaults to ``true``.
  - ``CELERY_WORKER_QUEUES``: comma-separated queues a worker consumes. Unset consumes all of them.
  - ``CELERY_WORKER_CONCURRENCY``: worker processes. Unset uses the node's CPU count, so set it
    explicitly in deployments.
@@ -82,8 +84,8 @@ Settings, all read from the environment:
 Rolling back
 ------------
 
-Workers from before the billing queue existed don't consume it. Before rolling back to such an
-image, set ``CELERY_ROUTE_BILLING_TASKS=false`` and wait until the billing queue's depth is 0.
+Workers from before these queues existed only consume ``celery``. Before rolling back to such an
+image, set ``CELERY_TASK_ROUTING=false`` and wait until the ``critical`` and ``low`` depths are 0.
 
 Queue monitoring
 ----------------
@@ -94,7 +96,7 @@ is measured from publish time, or from the ETA for retries and countdowns. ``rep
 logs ``[celery-queue-depth] queue=<queue> depth=<int>`` for each queue. The depth counts waiting
 messages only, not those a worker has reserved or is holding for a future ETA.
 
-These lines are meant for log-based alerting. A starved billing queue, a stuck worker or a
+These lines are meant for log-based alerting. A starved ``critical`` queue, a stuck worker or a
 stopped beat produce no depth lines at all, so an alert on them must treat missing data as
 alerting.
 

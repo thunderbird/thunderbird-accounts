@@ -593,21 +593,32 @@ CELERY_PATIENT_TASK_RETRY_BACKOFF_MAX = int(os.getenv('CELERY_PATIENT_TASK_RETRY
 CELERY_PATIENT_TASK_MAX_RETRIES = int(os.getenv('CELERY_PATIENT_TASK_MAX_RETRIES', '24'))
 
 CELERY_TASK_DEFAULT_QUEUE = 'celery'
-CELERY_BILLING_QUEUE = os.getenv('CELERY_BILLING_QUEUE', 'billing')
-CELERY_ROUTE_BILLING_TASKS = os.getenv('CELERY_ROUTE_BILLING_TASKS', 'true').lower() == 'true'
-CELERY_BILLING_TASKS = (
+CELERY_CRITICAL_QUEUE = os.getenv('CELERY_CRITICAL_QUEUE', 'critical')
+CELERY_LOW_QUEUE = os.getenv('CELERY_LOW_QUEUE', 'low')
+CELERY_TASK_ROUTING = os.getenv('CELERY_TASK_ROUTING', 'true').lower() == 'true'
+CELERY_CRITICAL_TASKS = (
     'thunderbird_accounts.subscription.tasks.paddle_transaction_event',
     'thunderbird_accounts.subscription.tasks.paddle_subscription_event',
     'thunderbird_accounts.mail.tasks.create_stalwart_account',
     'thunderbird_accounts.mail.tasks.grant_mail_access_role',
     'thunderbird_accounts.celery.tasks.report_queue_depths',
 )
+CELERY_LOW_TASKS = (
+    'thunderbird_accounts.telemetry.tasks.process_stalwart_events',
+    'thunderbird_accounts.telemetry.tasks.poll_keycloak_events',
+)
 CELERY_TASK_ROUTES = (
-    {task: {'queue': CELERY_BILLING_QUEUE} for task in CELERY_BILLING_TASKS} if CELERY_ROUTE_BILLING_TASKS else {}
+    {
+        **{task: {'queue': CELERY_CRITICAL_QUEUE} for task in CELERY_CRITICAL_TASKS},
+        **{task: {'queue': CELERY_LOW_QUEUE} for task in CELERY_LOW_TASKS},
+    }
+    if CELERY_TASK_ROUTING
+    else {}
 )
 # Exchange and routing key must match Celery's defaults or messages already on "celery" are stranded.
 CELERY_TASK_QUEUES = tuple(
-    Queue(name, Exchange(name), routing_key=name) for name in (CELERY_TASK_DEFAULT_QUEUE, CELERY_BILLING_QUEUE)
+    Queue(name, Exchange(name), routing_key=name)
+    for name in (CELERY_TASK_DEFAULT_QUEUE, CELERY_CRITICAL_QUEUE, CELERY_LOW_QUEUE)
 )
 CELERY_WORKER_PREFETCH_MULTIPLIER = int(os.getenv('CELERY_WORKER_PREFETCH_MULTIPLIER', '1'))
 CELERY_WORKER_CONCURRENCY = (

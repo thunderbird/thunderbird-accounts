@@ -20,16 +20,22 @@ from thunderbird_accounts.subscription.tasks import (
     paddle_product_event,
     paddle_subscription_event,
     paddle_transaction_event,
+    update_thundermail_quota,
 )
+from thunderbird_accounts.authentication.tasks import purge_incomplete_signups
 from thunderbird_accounts.telemetry.tasks import poll_keycloak_events, process_stalwart_events
 
-BILLING_TASKS = [
+CRITICAL_TASKS = [
     paddle_transaction_event,
     paddle_subscription_event,
     create_stalwart_account,
     grant_mail_access_role,
     report_queue_depths,
 ]
+LOW_TASKS = [process_stalwart_events, poll_keycloak_events]
+
+
+ALL_QUEUES = [settings.CELERY_TASK_DEFAULT_QUEUE, settings.CELERY_CRITICAL_QUEUE, settings.CELERY_LOW_QUEUE]
 
 
 def route_queue(task_name: str) -> str:
@@ -37,13 +43,18 @@ def route_queue(task_name: str) -> str:
 
 
 class TaskRoutingTestCase(SimpleTestCase):
-    def test_billing_tasks_route_to_billing_queue(self):
-        for task in BILLING_TASKS:
+    def test_critical_tasks_route_to_critical_queue(self):
+        for task in CRITICAL_TASKS:
             with self.subTest(task=task.name):
-                self.assertEqual(route_queue(task.name), settings.CELERY_BILLING_QUEUE)
+                self.assertEqual(route_queue(task.name), settings.CELERY_CRITICAL_QUEUE)
+
+    def test_telemetry_tasks_route_to_low_queue(self):
+        for task in LOW_TASKS:
+            with self.subTest(task=task.name):
+                self.assertEqual(route_queue(task.name), settings.CELERY_LOW_QUEUE)
 
     def test_other_tasks_stay_on_default_queue(self):
-        for task in [process_stalwart_events, poll_keycloak_events, paddle_product_event]:
+        for task in [paddle_product_event, update_thundermail_quota, purge_incomplete_signups]:
             with self.subTest(task=task.name):
                 self.assertEqual(route_queue(task.name), settings.CELERY_TASK_DEFAULT_QUEUE)
 
@@ -53,14 +64,11 @@ class TaskRoutingTestCase(SimpleTestCase):
             with self.subTest(task=task_name):
                 self.assertIn(task_name, app.tasks)
 
-    def test_worker_without_queue_option_consumes_both_queues(self):
-        self.assertEqual(
-            sorted(app.amqp.queues.consume_from),
-            sorted([settings.CELERY_TASK_DEFAULT_QUEUE, settings.CELERY_BILLING_QUEUE]),
-        )
+    def test_worker_without_queue_option_consumes_all_queues(self):
+        self.assertEqual(sorted(app.amqp.queues.consume_from), sorted(ALL_QUEUES))
 
     def test_queues_use_their_own_direct_exchange_and_routing_key(self):
-        for name in [settings.CELERY_TASK_DEFAULT_QUEUE, settings.CELERY_BILLING_QUEUE]:
+        for name in ALL_QUEUES:
             with self.subTest(queue=name):
                 queue = app.amqp.queues[name]
                 self.assertEqual(queue.exchange.name, name)
@@ -96,13 +104,19 @@ class CeleryEnvSettingsTestCase(SimpleTestCase):
         return json.loads(result.stdout.strip().splitlines()[-1])
 
     def test_routing_can_be_switched_off(self):
-        self.assertEqual(self.load_settings(CELERY_ROUTE_BILLING_TASKS='false')['routes'], {})
+        self.assertEqual(self.load_settings(CELERY_TASK_ROUTING='false')['routes'], {})
 
     def test_routing_is_on_by_default(self):
-        env = {k: v for k, v in os.environ.items() if k != 'CELERY_ROUTE_BILLING_TASKS'}
+        env = {k: v for k, v in os.environ.items() if k != 'CELERY_TASK_ROUTING'}
         with patch.dict(os.environ, env, clear=True):
             routes = self.load_settings()['routes']
-        self.assertEqual(sorted(routes), sorted(task.name for task in BILLING_TASKS))
+        self.assertEqual(
+            routes,
+            {
+                **{task.name: {'queue': settings.CELERY_CRITICAL_QUEUE} for task in CRITICAL_TASKS},
+                **{task.name: {'queue': settings.CELERY_LOW_QUEUE} for task in LOW_TASKS},
+            },
+        )
 
     def test_worker_tunables_from_env(self):
         loaded = self.load_settings(CELERY_WORKER_PREFETCH_MULTIPLIER='4', CELERY_WORKER_CONCURRENCY='3')
@@ -115,7 +129,7 @@ class CeleryEnvSettingsTestCase(SimpleTestCase):
 
 class QueueWaitLoggingTestCase(SimpleTestCase):
     def make_task(self, **request):
-        request.setdefault('delivery_info', {'routing_key': settings.CELERY_BILLING_QUEUE})
+        request.setdefault('delivery_info', {'routing_key': settings.CELERY_CRITICAL_QUEUE})
         request.setdefault('called_directly', False)
         return SimpleNamespace(name='some.task', request=Context(request))
 
@@ -143,7 +157,7 @@ class QueueWaitLoggingTestCase(SimpleTestCase):
         line = self.logged_wait(self.make_task(**{ENQUEUED_AT_HEADER: 1000.0}), now=1030.5)
         self.assertTrue(
             line.endswith(
-                f'[celery-queue-wait] task=some.task queue={settings.CELERY_BILLING_QUEUE} wait_seconds=30.500'
+                f'[celery-queue-wait] task=some.task queue={settings.CELERY_CRITICAL_QUEUE} wait_seconds=30.500'
             )
         )
 
@@ -175,29 +189,28 @@ class QueueDepthTestCase(SimpleTestCase):
     def test_depth_from_queue_declare(self):
         channel = MagicMock()
         channel.queue_declare.return_value = SimpleNamespace(message_count=7)
-        self.assertEqual(get_queue_depth(channel, 'billing'), 7)
-        channel.queue_declare.assert_called_once_with(queue='billing', passive=True)
+        self.assertEqual(get_queue_depth(channel, 'critical'), 7)
+        channel.queue_declare.assert_called_once_with(queue='critical', passive=True)
 
     def test_missing_queue_is_empty(self):
         channel = MagicMock()
         channel.queue_declare.side_effect = ChannelError('NOT_FOUND')
-        self.assertEqual(get_queue_depth(channel, 'billing'), 0)
+        self.assertEqual(get_queue_depth(channel, 'critical'), 0)
 
     def test_report_logs_each_configured_queue(self):
-        default_queue, billing_queue = settings.CELERY_TASK_DEFAULT_QUEUE, settings.CELERY_BILLING_QUEUE
+        depths = dict(zip(ALL_QUEUES, [12, 3, 40]))
         connection = MagicMock()
         connection.__enter__.return_value = connection
         connection.default_channel.queue_declare.side_effect = lambda queue, passive: SimpleNamespace(
-            message_count={default_queue: 12, billing_queue: 3}[queue]
+            message_count=depths[queue]
         )
         with patch.object(app, 'connection_for_read', return_value=connection):
             with self.assertLogs('thunderbird_accounts.celery.tasks', level='INFO') as logs:
                 result = report_queue_depths.run()
 
-        self.assertEqual(result, {default_queue: 12, billing_queue: 3})
-        self.assertIn(
-            f'INFO:thunderbird_accounts.celery.tasks:[celery-queue-depth] queue={default_queue} depth=12', logs.output
-        )
-        self.assertIn(
-            f'INFO:thunderbird_accounts.celery.tasks:[celery-queue-depth] queue={billing_queue} depth=3', logs.output
-        )
+        self.assertEqual(result, depths)
+        for queue_name, depth in depths.items():
+            self.assertIn(
+                f'INFO:thunderbird_accounts.celery.tasks:[celery-queue-depth] queue={queue_name} depth={depth}',
+                logs.output,
+            )
