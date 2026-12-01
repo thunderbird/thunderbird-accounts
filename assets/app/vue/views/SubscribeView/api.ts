@@ -1,39 +1,31 @@
-import { getCsrfToken } from '@/csrf';
-import { AuthRedirectError, AuthSessionError, useAuthFetch } from '@/composables/useFetch';
-import { PaymentStatusResult } from './types';
+import { PAYMENT_STATUS_REQUEST_TIMEOUT_MS } from '@/defines';
+import type { PaymentStatusResult } from './types';
 
 const DONE_STATUSES = ['completed', 'paid'];
 
 /**
- * Asks the backend whether the session's Paddle transaction is done.
- * Redirects are not followed: an expired session redirects to the identity provider cross-origin.
+ * Asks the backend whether the session's Paddle transaction is done. Redirects are not followed,
+ * and auth failures are returned as 'session-lost' instead of navigating away.
  */
 export const checkPaymentStatus = async (): Promise<PaymentStatusResult> => {
-  let response: Response | null;
+  let response: Response;
   try {
-    ({
-      response: { value: response },
-    } = await useAuthFetch('/api/v1/subscription/paddle/tx/is-done/', {
+    response = await fetch('/api/v1/subscription/paddle/tx/is-done/', {
       mode: 'same-origin',
       credentials: 'include',
       method: 'POST',
       redirect: 'manual',
+      signal: AbortSignal.timeout(PAYMENT_STATUS_REQUEST_TIMEOUT_MS),
       headers: {
-        'X-CSRFToken': getCsrfToken() ?? '',
+        Accept: 'application/json',
+        'X-CSRFToken': window._page?.csrfToken ?? '',
       },
-    }));
+    });
   } catch (e) {
-    if (e instanceof AuthRedirectError || e instanceof AuthSessionError) {
-      return 'session-lost';
-    }
     console.error('Error checking payment status: ', e);
     return 'error';
   }
 
-  if (!response) {
-    return 'error';
-  }
-  // 403 covers both a lost login and a CSRF token that no longer matches the session.
   if (response.type === 'opaqueredirect' || response.status === 401 || response.status === 403) {
     return 'session-lost';
   }
@@ -49,7 +41,7 @@ export const checkPaymentStatus = async (): Promise<PaymentStatusResult> => {
     return 'error';
   }
 
-  if (DONE_STATUSES.includes(status as string)) {
+  if (typeof status === 'string' && DONE_STATUSES.includes(status)) {
     return 'done';
   }
   if (status === 'no-id?') {

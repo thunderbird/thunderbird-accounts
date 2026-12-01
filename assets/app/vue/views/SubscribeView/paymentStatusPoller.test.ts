@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createPaymentStatusPoller } from './paymentStatusPoller';
-import { PaymentStatusResult } from './types';
+import type { PaymentStatusResult } from './types';
 
 class FakeDocument extends EventTarget {
   hidden = false;
@@ -71,7 +71,6 @@ describe('createPaymentStatusPoller', () => {
     await vi.advanceTimersByTimeAsync(20000);
     expect(checkStatus).toHaveBeenCalledTimes(7);
     expect(onStop).toHaveBeenCalledWith('timed-out');
-    expect(poller.isRunning()).toBe(false);
 
     await vi.advanceTimersByTimeAsync(60000);
     expect(checkStatus).toHaveBeenCalledTimes(7);
@@ -83,7 +82,6 @@ describe('createPaymentStatusPoller', () => {
 
     await vi.advanceTimersByTimeAsync(3000);
     expect(onStop).toHaveBeenCalledWith(result);
-    expect(poller.isRunning()).toBe(false);
 
     await vi.advanceTimersByTimeAsync(60000);
     expect(checkStatus).toHaveBeenCalledTimes(2);
@@ -105,22 +103,49 @@ describe('createPaymentStatusPoller', () => {
 
     await vi.advanceTimersByTimeAsync(1000);
     expect(onConsecutiveErrors).toHaveBeenCalledWith(1);
-    expect(poller.isRunning()).toBe(true);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(checkStatus).toHaveBeenCalledTimes(2);
   });
 
-  it('pauses while hidden without spending the budget', async () => {
+  it('pauses while hidden without spending the budget and resumes within the initial delay', async () => {
     const { doc, checkStatus, onStop, poller } = setup([]);
     poller.start();
-    await vi.advanceTimersByTimeAsync(1000);
-    expect(checkStatus).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1000 + 2000 + 4000);
+    expect(checkStatus).toHaveBeenCalledTimes(3);
 
     doc.setHidden(true);
     await vi.advanceTimersByTimeAsync(10 * 60000);
-    expect(checkStatus).toHaveBeenCalledTimes(1);
+    expect(checkStatus).toHaveBeenCalledTimes(3);
     expect(onStop).not.toHaveBeenCalled();
 
     doc.setHidden(false);
-    await vi.advanceTimersByTimeAsync(2000);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(checkStatus).toHaveBeenCalledTimes(4);
+  });
+
+  it('keeps one timer when the page becomes visible repeatedly', async () => {
+    const { doc, checkStatus, poller } = setup([]);
+    poller.start();
+    doc.setHidden(false);
+    doc.setHidden(false);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(checkStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it('reschedules after a check that finishes while hidden', async () => {
+    let resolveCheck: (result: PaymentStatusResult) => void = () => {};
+    const { doc, checkStatus, poller } = setup([]);
+    checkStatus.mockImplementationOnce(() => new Promise((resolve) => (resolveCheck = resolve)));
+    poller.start();
+    await vi.advanceTimersByTimeAsync(1000);
+
+    doc.setHidden(true);
+    resolveCheck('pending');
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(checkStatus).toHaveBeenCalledTimes(1);
+
+    doc.setHidden(false);
+    await vi.advanceTimersByTimeAsync(1000);
     expect(checkStatus).toHaveBeenCalledTimes(2);
   });
 
@@ -136,12 +161,36 @@ describe('createPaymentStatusPoller', () => {
     expect(checkStatus).toHaveBeenCalledTimes(1);
   });
 
-  it('ignores repeated start calls', async () => {
-    const { checkStatus, poller } = setup([]);
+  it('restarts with a fresh delay and budget', async () => {
+    const { checkStatus, onStop, poller } = setup([]);
     poller.start();
+    await vi.advanceTimersByTimeAsync(1000 + 2000 + 4000);
+    expect(checkStatus).toHaveBeenCalledTimes(3);
+
     poller.start();
     await vi.advanceTimersByTimeAsync(1000);
-    expect(checkStatus).toHaveBeenCalledTimes(1);
+    expect(checkStatus).toHaveBeenCalledTimes(4);
+    await vi.advanceTimersByTimeAsync(19000);
+    expect(onStop).toHaveBeenCalledWith('timed-out');
+  });
+
+  it('can start again after it stopped', async () => {
+    const { checkStatus, onStop, poller } = setup(['session-lost']);
+    poller.start();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(onStop).toHaveBeenCalledWith('session-lost');
+
+    poller.start();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(checkStatus).toHaveBeenCalledTimes(2);
+  });
+
+  it('removes its visibility listener when it stops', async () => {
+    const { doc, poller } = setup([]);
+    const remove = vi.spyOn(doc, 'removeEventListener');
+    poller.start();
+    poller.stop();
+    expect(remove).toHaveBeenCalledWith('visibilitychange', expect.any(Function));
   });
 
   it('stop cancels pending checks without calling onStop', async () => {

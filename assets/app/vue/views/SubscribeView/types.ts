@@ -2,4 +2,20 @@
 export type PaymentStatusResult = 'done' | 'pending' | 'session-lost' | 'no-transaction' | 'error';
 
 /** Why polling stopped without the caller stopping it. */
-export type PaymentStatusStopReason = 'done' | 'session-lost' | 'no-transaction' | 'timed-out';
+export type PaymentStatusStopReason = Exclude<PaymentStatusResult, 'pending' | 'error'> | 'timed-out';
+
+export interface PaymentStatusPollerOptions {
+  checkStatus: () => Promise<PaymentStatusResult>;
+  onStop: (reason: PaymentStatusStopReason) => void;
+  onConsecutiveErrors?: (count: number) => void;
+  initialDelayMs?: number;
+  maxDelayMs?: number;
+  backoffFactor?: number;
+  totalMs?: number;
+  doc?: Document;
+}
+
+export interface PaymentStatusPoller {
+  start: () => void;
+  stop: () => void;
+}

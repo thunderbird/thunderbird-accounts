@@ -4,29 +4,19 @@ import {
   PAYMENT_STATUS_POLL_MAX_DELAY_MS,
   PAYMENT_STATUS_POLL_TOTAL_MS,
 } from '@/defines';
-import { PaymentStatusResult, PaymentStatusStopReason } from './types';
+import type {
+  PaymentStatusPoller,
+  PaymentStatusPollerOptions,
+  PaymentStatusResult,
+  PaymentStatusStopReason,
+} from './types';
 
-export interface PaymentStatusPollerOptions {
-  checkStatus: () => Promise<PaymentStatusResult>;
-  onStop: (reason: PaymentStatusStopReason) => void;
-  onConsecutiveErrors?: (count: number) => void;
-  initialDelayMs?: number;
-  maxDelayMs?: number;
-  backoffFactor?: number;
-  totalMs?: number;
-  doc?: Document;
-}
-
-export interface PaymentStatusPoller {
-  start: () => void;
-  stop: () => void;
-  isRunning: () => boolean;
-}
+const TERMINAL_RESULTS: PaymentStatusResult[] = ['done', 'session-lost', 'no-transaction'];
 
 /**
- * Polls the payment status with exponential backoff until it is done, the session is lost, the
- * transaction id is missing, or the total wait budget is used up. Polling pauses while the
- * document is hidden; hidden time does not count against the budget.
+ * Polls the payment status with exponential backoff until it reaches a terminal result or the
+ * total wait budget is used up. Polling pauses while the document is hidden; hidden time does not
+ * count against the budget. start() always begins a fresh budget.
  */
 export const createPaymentStatusPoller = ({
   checkStatus,
@@ -78,17 +68,17 @@ export const createPaymentStatusPoller = ({
       return;
     }
 
-    if (result === 'done' || result === 'session-lost' || result === 'no-transaction') {
-      finish(result);
+    if (TERMINAL_RESULTS.includes(result)) {
+      finish(result as PaymentStatusStopReason);
       return;
     }
 
     consecutiveErrors = result === 'error' ? consecutiveErrors + 1 : 0;
     onConsecutiveErrors(consecutiveErrors);
-    schedule();
+    schedule(delayMs);
   };
 
-  const schedule = () => {
+  const schedule = (nextDelayMs: number) => {
     if (!running || inFlight || timer !== null || doc.hidden) {
       return;
     }
@@ -97,7 +87,7 @@ export const createPaymentStatusPoller = ({
       return;
     }
 
-    const waitMs = Math.min(delayMs, totalMs - waitedMs);
+    const waitMs = Math.min(nextDelayMs, totalMs - waitedMs);
     timer = setTimeout(() => {
       timer = null;
       waitedMs += waitMs;
@@ -110,20 +100,22 @@ export const createPaymentStatusPoller = ({
     if (doc.hidden) {
       clearTimer();
     } else {
-      schedule();
+      schedule(Math.min(delayMs, initialDelayMs));
     }
   }
 
   return {
     start: () => {
-      if (running) {
-        return;
+      delayMs = initialDelayMs;
+      waitedMs = 0;
+      consecutiveErrors = 0;
+      clearTimer();
+      if (!running) {
+        running = true;
+        doc.addEventListener('visibilitychange', onVisibilityChange);
       }
-      running = true;
-      doc.addEventListener('visibilitychange', onVisibilityChange);
-      schedule();
+      schedule(delayMs);
     },
     stop: teardown,
-    isRunning: () => running,
   };
 };
