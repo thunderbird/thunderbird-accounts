@@ -41,6 +41,31 @@ from thunderbird_accounts.core.exceptions import UnexpectedBehaviour
 SESSION_PADDLE_TRANSACTION_ID = 'paddle_txid'
 SESSION_PADDLE_PAYMENT_TYPE = str(PaymentMethodType.Card)
 
+POPUP_PAYMENT_METHOD_TYPES = frozenset(
+    {
+        PaymentMethodType.Paypal.value,
+        PaymentMethodType.Alipay.value,
+        PaymentMethodType.Bancontact.value,
+        PaymentMethodType.Blik.value,
+        PaymentMethodType.Ideal.value,
+        PaymentMethodType.MbWay.value,
+        PaymentMethodType.SouthKoreaLocalCard.value,
+        PaymentMethodType.KakaoPay.value,
+        PaymentMethodType.NaverPay.value,
+        PaymentMethodType.SamsungPay.value,
+        PaymentMethodType.Payco.value,
+        PaymentMethodType.Pix.value,
+        PaymentMethodType.Upi.value,
+    }
+)
+
+
+def is_popup_payment_type(payment_type: object) -> bool:
+    """Paddle.js sends kebab-case types (``south-korea-local-card``) except in ``checkout.completed``."""
+    if not isinstance(payment_type, str):
+        return False
+    return payment_type.replace('-', '_') in POPUP_PAYMENT_METHOD_TYPES
+
 
 def prefilter_paddle_webhook(event_type: str, event_data: dict) -> bool:
     """Returns a boolean on whether the paddle webhook should be dispatched as a celery task or ignored."""
@@ -176,14 +201,7 @@ def paddle_transaction_complete(request: HttpRequest, paddle: Client):
          * Pix
          * UPI
         """
-        if payment_type in [
-            PaymentMethodType.Paypal.value,
-            # We don't use these, but for completeness' sake.
-            PaymentMethodType.Alipay.value,
-            PaymentMethodType.Bancontact.value,
-            PaymentMethodType.Ideal.value,
-            PaymentMethodType.KoreaLocal.value,
-        ]:
+        if is_popup_payment_type(payment_type):
             # Tell their window to close
             return TemplateResponse(
                 request,
