@@ -1,0 +1,193 @@
+#!/bin/bash
+#
+# Remove git worktrees whose branches have already been merged on GitHub.
+#
+# Run this as a git subcommand:
+#   git worktree-prune-merged
+#
+# Default is dry-run. Pass --apply to remove matching worktrees and delete branches.
+
+set -euo pipefail
+
+APPLY="no"
+FORCE="no"
+REPO="${REPO:-}"
+
+usage() {
+    cat <<'EOF'
+Usage: git worktree-prune-merged [--repo OWNER/REPO] [--apply] [--force]
+
+Options:
+  --repo OWNER/REPO  GitHub repository to query. Defaults to the origin remote repo
+  --apply            Remove matching worktrees and delete their local branches
+  --force            With --apply, force-remove dirty merged worktrees
+  -h, --help         Show this help
+EOF
+}
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --repo)
+            REPO="$2"
+            shift 2
+            ;;
+        --apply)
+            APPLY="yes"
+            shift
+            ;;
+        --force)
+            FORCE="yes"
+            shift
+            ;;
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        *)
+            echo "Unknown option: $1" >&2
+            usage >&2
+            exit 2
+            ;;
+    esac
+done
+
+repo_root="$(git rev-parse --show-toplevel)"
+current_worktree="$repo_root"
+
+if [[ -z "$REPO" ]]; then
+    origin_url="$(git remote get-url origin)"
+    case "$origin_url" in
+        git@github.com:*)
+            REPO="${origin_url#git@github.com:}"
+            REPO="${REPO%.git}"
+            ;;
+        https://github.com/*)
+            REPO="${origin_url#https://github.com/}"
+            REPO="${REPO%.git}"
+            ;;
+        *)
+            echo "Unable to infer GitHub repo from origin URL: $origin_url" >&2
+            echo "Pass --repo OWNER/REPO explicitly." >&2
+            exit 2
+            ;;
+    esac
+fi
+
+gh_query_branch() {
+    local branch="$1"
+    gh pr list \
+        --repo "$REPO" \
+        --state merged \
+        --head "$branch" \
+        --json number,mergedAt,url \
+        --limit 1
+}
+
+is_merged_on_github() {
+    local branch="$1"
+    local pr_json
+    pr_json="$(gh_query_branch "$branch")"
+    [[ "$pr_json" != "[]" ]]
+}
+
+is_dirty_worktree() {
+    local worktree="$1"
+    [[ -n "$(git -C "$worktree" status --porcelain)" ]]
+}
+
+add_target_if_merged() {
+    if [[ -z "$worktree_path" || -z "$branch_name" ]]; then
+        return
+    fi
+    if [[ "$worktree_path" == "$current_worktree" ]]; then
+        return
+    fi
+    if is_merged_on_github "$branch_name"; then
+        target_paths+=("$worktree_path")
+        target_branches+=("$branch_name")
+        if is_dirty_worktree "$worktree_path"; then
+            target_dirty+=("yes")
+        else
+            target_dirty+=("no")
+        fi
+    fi
+}
+
+target_paths=()
+target_branches=()
+target_dirty=()
+
+worktree_path=""
+branch_name=""
+
+while IFS= read -r line; do
+    if [[ -z "$line" ]]; then
+        add_target_if_merged
+        worktree_path=""
+        branch_name=""
+        continue
+    fi
+    case "$line" in
+        worktree\ *)
+            worktree_path="${line#worktree }"
+            ;;
+        branch\ refs/heads/*)
+            branch_name="${line#branch refs/heads/}"
+            ;;
+    esac
+done < <(git worktree list --porcelain; printf '\n')
+
+if [[ ${#target_paths[@]} -eq 0 ]]; then
+    echo "No GitHub-merged worktrees found."
+    exit 0
+fi
+
+dirty_count=0
+for i in "${!target_paths[@]}"; do
+    if [[ "${target_dirty[$i]}" == "yes" ]]; then
+        dirty_count=$((dirty_count + 1))
+    fi
+done
+
+if [[ "$APPLY" != "yes" ]]; then
+    echo "Dry run: GitHub-merged worktrees that would be removed:"
+    for i in "${!target_paths[@]}"; do
+        if [[ "${target_dirty[$i]}" == "yes" ]]; then
+            status="dirty"
+        else
+            status="clean"
+        fi
+        echo "  [$status] ${target_paths[$i]} (${target_branches[$i]})"
+    done
+    if [[ "$dirty_count" -gt 0 ]]; then
+        echo
+        echo "Warning: $dirty_count merged worktree(s) are dirty."
+        echo "--apply would refuse to remove them."
+        echo "--apply --force would force-remove all dirty worktrees listed above."
+    fi
+    exit 0
+fi
+
+if [[ "$dirty_count" -gt 0 && "$FORCE" != "yes" ]]; then
+    echo "Refusing to remove merged worktrees because $dirty_count target(s) are dirty:" >&2
+    for i in "${!target_paths[@]}"; do
+        if [[ "${target_dirty[$i]}" == "yes" ]]; then
+            echo "  ${target_paths[$i]} (${target_branches[$i]})" >&2
+        fi
+    done
+    echo "Rerun with --apply --force to force-remove all dirty worktrees listed above." >&2
+    exit 1
+fi
+
+for i in "${!target_paths[@]}"; do
+    worktree_remove_args=("${target_paths[$i]}")
+    if [[ "${target_dirty[$i]}" == "yes" ]]; then
+        worktree_remove_args=(--force "${worktree_remove_args[@]}")
+    fi
+
+    echo "Removing worktree: ${target_paths[$i]} (${target_branches[$i]})"
+    git worktree remove "${worktree_remove_args[@]}"
+    echo "Deleting GitHub-merged branch: ${target_branches[$i]}"
+    git branch -D "${target_branches[$i]}"
+done
+
