@@ -5,8 +5,11 @@ import { initializePaddle, PaddleEventData, CheckoutEventNames } from '@paddle/p
 import CardContainer from '@/components/CardContainer.vue';
 import { onUnmounted, ref } from 'vue';
 import { useLocalStorage } from '@vueuse/core';
-import { PADDLE_TRANSACTION_STORAGE_KEY } from '@/defines';
+import { PADDLE_TRANSACTION_STORAGE_KEY, PAYMENT_STATUS_ERRORS_UNTIL_NOTICE, POPUP_PAYMENT_TYPES } from '@/defines';
 import { useAuthFetch } from '@/composables/useFetch';
+import { checkPaymentStatus } from '../api';
+import { createPaymentStatusPoller } from '../paymentStatusPoller';
+import type { PaymentStatusStopReason } from '../types';
 
 const { t } = useI18n();
 
@@ -20,18 +23,20 @@ const initCurrencyFormatter = (code: string) => {
 };
 
 const DEFAULT_PAYMENT_TYPE = 'card';
-const ARE_WE_DONE_YET_TIMER_MS = 2500;
 const SHORT_WAIT_MS = 2500;
-const EXCEPTIONS_UNTIL_ERROR_SHOWN = 3;
 
 // We don't need these to be reactive
 let currencyFormatter = initCurrencyFormatter('USD');
 let paddle = null;
-let doneCheckerHandler = null;
-let exceptionCounter = 0;
+let reloadHandler: number | null = null;
 let transactionId = null;
 let paymentType = DEFAULT_PAYMENT_TYPE;
 let isResumingTransaction = false;
+let syncedTransactionId: string | null = null;
+let syncedPaymentType: string | null = null;
+let paymentSubmitted = false;
+let hasResyncedTransaction = false;
+let isUnmounted = false;
 
 const storedTransactionId = useLocalStorage<string | null>(PADDLE_TRANSACTION_STORAGE_KEY, null);
 
@@ -40,6 +45,8 @@ const planSystemError = ref(false);
 const paymentComplete = ref(false);
 const paddleLoading = ref(true);
 const paddleUnknownError = ref(false);
+const pollConnectivityError = ref(false);
+const pollStopReason = ref<PaymentStatusStopReason | null>(null);
 
 // Placeholder information for the skeletons
 const order_summary = ref({
@@ -56,65 +63,101 @@ const order_summary = ref({
 });
 
 /**
- * Clear the done checker handler in case we navigate away from the page
+ * Sends the current transaction id and payment type to the session, which is-done reads.
  */
-onUnmounted(() => {
-  if (doneCheckerHandler) {
-    window.clearTimeout(doneCheckerHandler);
-    doneCheckerHandler = null;
-  }
-})
-
-/**
- * Work-around for Paddle's checkout.completed event not working with PayPal checkouts, 
- * and their successUrl not working as intended...
- * 
- * Poll the is-done api route every 2.5 seconds, and if we're doneish (paid or complete) 
- * then reload the window to let the payment verification screen do their magic.
- * 
- * Triggered by PaddleJS's checkout events. (Anyone with a transaction ID!)
- */
-const areWeDoneHere = async () => {
+const syncTransaction = async () => {
   try {
-    const { response } = await useAuthFetch('/api/v1/subscription/paddle/tx/is-done/', {
+    const { response } = await useAuthFetch('/api/v1/subscription/paddle/tx/set/', {
       mode: 'same-origin',
       credentials: 'include',
-      method: 'POST',
+      method: 'PUT',
+      body: JSON.stringify({
+        payment_type: paymentType,
+        txid: transactionId,
+      }),
       headers: {
         'X-CSRFToken': csrfToken,
       },
     });
-    const data = await response.value.json();
-    const { status } = data;
-
-    // For some reason PaddleJS has paid's constant as undefined. Hmmm...
-    if (['completed', 'paid'].indexOf(status) > -1) {
-      // Remove the Paddle checkout form, and after a short wait reload the page.
-      paymentComplete.value = true;
-      storedTransactionId.value = null;
-      // We re-use this handler since it's not currently used, and it's hooked up to unMount.
-      doneCheckerHandler = window.setTimeout(() => {
-        window.location.reload();
-      }, SHORT_WAIT_MS);
-      return;
+    if (response.value?.ok) {
+      syncedTransactionId = transactionId;
+      syncedPaymentType = paymentType;
     }
-    
-    // Lastly clear up the exception counter, if we've reached here there's no exceptions happening and no errors need to be shown.
-    exceptionCounter = 0;
   } catch (e) {
-    console.error("Error checking done status: ", e);
-    exceptionCounter++;
+    console.error('Error saving the checkout transaction: ', e);
   }
+};
 
-  // If this occurs a few times in a row we should show an error
-  if (exceptionCounter >= EXCEPTIONS_UNTIL_ERROR_SHOWN) {
-    paddleUnknownError.value = true;
-  } else {
-    paddleUnknownError.value = false;
+const onPollStop = async (reason: PaymentStatusStopReason) => {
+  pollConnectivityError.value = false;
+  if (reason === 'done') {
+    // Remove the Paddle checkout form, and after a short wait reload the page.
+    paymentComplete.value = true;
+    storedTransactionId.value = null;
+    reloadHandler = window.setTimeout(() => {
+      window.location.reload();
+    }, SHORT_WAIT_MS);
+    return;
   }
+  if (reason === 'no-transaction' && !hasResyncedTransaction) {
+    hasResyncedTransaction = true;
+    await syncTransaction();
+    if (!isUnmounted) {
+      paymentStatusPoller.start();
+    }
+    return;
+  }
+  console.warn('Payment status polling stopped: ', reason);
+  if (reason === 'timed-out' && !paymentSubmitted) {
+    return;
+  }
+  pollStopReason.value = reason;
+};
 
-  doneCheckerHandler = window.setTimeout(() => areWeDoneHere(), ARE_WE_DONE_YET_TIMER_MS);
-}
+/**
+ * Work-around for Paddle's checkout.completed event not working with PayPal checkouts, 
+ * and their successUrl not working as intended...
+ *
+ * Polls is-done once a payment is submitted, and when we're doneish (paid or complete)
+ * reloads the window to let the payment verification screen do their magic.
+ */
+const paymentStatusPoller = createPaymentStatusPoller({
+  checkStatus: checkPaymentStatus,
+  onStop: onPollStop,
+  onConsecutiveErrors: (count) => {
+    pollConnectivityError.value = count >= PAYMENT_STATUS_ERRORS_UNTIL_NOTICE;
+  },
+});
+
+const startPaymentStatusPolling = (submitted: boolean) => {
+  if (isUnmounted || !transactionId || pollStopReason.value === 'session-lost') {
+    return;
+  }
+  paymentSubmitted = paymentSubmitted || submitted;
+  pollStopReason.value = null;
+  hasResyncedTransaction = false;
+  paymentStatusPoller.start();
+};
+
+const stopPaymentStatusPolling = () => {
+  paymentStatusPoller.stop();
+  paymentSubmitted = false;
+  pollConnectivityError.value = false;
+  if (pollStopReason.value === 'timed-out') {
+    pollStopReason.value = null;
+  }
+};
+
+onUnmounted(() => {
+  isUnmounted = true;
+  paymentStatusPoller.stop();
+  if (reloadHandler) {
+    window.clearTimeout(reloadHandler);
+    reloadHandler = null;
+  }
+});
+
+const normalizePaymentType = (type: string | undefined) => (type ?? '').replace(/-/g, '_');
 
 /**
  * "Open" the checkout, which just really involves passing Paddle some settings for the iframe that is loaded inline.
@@ -156,7 +199,15 @@ const onPaddleEvent = async (evt: PaddleEventData) => {
   if (evt?.name == CheckoutEventNames.CHECKOUT_COMPLETED) {
     paymentComplete.value = true;
     storedTransactionId.value = null;
+    startPaymentStatusPolling(true);
     return;
+  }
+
+  if (
+    evt?.name == CheckoutEventNames.CHECKOUT_PAYMENT_FAILED ||
+    evt?.name == CheckoutEventNames.CHECKOUT_PAYMENT_ERROR
+  ) {
+    stopPaymentStatusPolling();
   }
 
   if (evt?.name == CheckoutEventNames.CHECKOUT_ERROR) {
@@ -178,7 +229,6 @@ const onPaddleEvent = async (evt: PaddleEventData) => {
   // Just update the cart, every checkout.* event has all the information on it.
   if (evt.name.indexOf('checkout.') === 0) {
     const data = evt.data;
-    const backendNeedsUpdate = transactionId !== (data?.transaction_id ?? null) || paymentType !== data.payment.method_details.type;
 
     // Transaction ID should only update if we're not falsey.
     if (data?.transaction_id) {
@@ -191,24 +241,18 @@ const onPaddleEvent = async (evt: PaddleEventData) => {
       paymentType = data.payment.method_details.type;
     }
 
-    if (backendNeedsUpdate) {
-      await useAuthFetch('/api/v1/subscription/paddle/tx/set/', {
-        mode: 'same-origin',
-        credentials: 'include',
-        method: 'PUT',
-        body: JSON.stringify({
-          payment_type: paymentType,
-          txid: transactionId,
-        }),
-        headers: {
-          'X-CSRFToken': csrfToken,
-        },
-      });
+    if (transactionId && (syncedTransactionId !== transactionId || syncedPaymentType !== paymentType)) {
+      await syncTransaction();
     }
 
-    if (!doneCheckerHandler && transactionId) {
-      // Setup our done checker
-      doneCheckerHandler = window.setTimeout(() => areWeDoneHere(), ARE_WE_DONE_YET_TIMER_MS);
+    if (evt.name == CheckoutEventNames.CHECKOUT_PAYMENT_INITIATED) {
+      startPaymentStatusPolling(true);
+    } else if (evt.name == CheckoutEventNames.CHECKOUT_PAYMENT_SELECTED) {
+      if (POPUP_PAYMENT_TYPES.includes(normalizePaymentType(data.payment?.method_details?.type))) {
+        startPaymentStatusPolling(false);
+      } else {
+        stopPaymentStatusPolling();
+      }
     }
 
     currencyFormatter = initCurrencyFormatter(data.currency_code);
@@ -301,9 +345,17 @@ export default {
 <template>
   <div class="subscribe-view">
     <h2>{{ t('views.subscribe.title') }}</h2>
-    <notice-bar v-if="paddleUnknownError" :type="NoticeBarTypes.Critical">{{
+    <notice-bar v-if="paddleUnknownError || pollConnectivityError" :type="NoticeBarTypes.Critical" role="alert">{{
       t('views.subscribe.paddleUnknownError')
       }}</notice-bar>
+    <notice-bar v-if="pollStopReason === 'timed-out'" :type="NoticeBarTypes.Warning" role="alert">
+      {{ t('views.subscribe.paymentStatus.timedOut') }}
+      <a href="/subscribe">{{ t('views.subscribe.paymentStatus.reload') }}</a>
+    </notice-bar>
+    <notice-bar v-else-if="pollStopReason" :type="NoticeBarTypes.Warning" role="alert">
+      {{ t('views.subscribe.paymentStatus.checkStopped') }}
+      <a href="/subscribe">{{ t('views.subscribe.paymentStatus.reload') }}</a>
+    </notice-bar>
     <notice-bar v-if="planSystemError" :type="NoticeBarTypes.Critical">{{
       t('views.subscribe.planSystemError')
       }}</notice-bar>
