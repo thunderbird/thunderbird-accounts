@@ -268,14 +268,18 @@ class DisplayNameApiTestCase(TestCase):
 
     @patch('thunderbird_accounts.mail.display_name.KeycloakClient')
     @patch('thunderbird_accounts.mail.display_name.MailClient')
-    def test_a_failed_identity_rename_does_not_fail_the_save(self, mock_mail_client_cls, mock_keycloak_cls):
+    def test_a_failed_identity_rename_fails_the_save_and_writes_nothing_else(
+        self, mock_mail_client_cls, mock_keycloak_cls
+    ):
         mock_mail_client_cls.return_value.rename_identities.side_effect = IdentitySetError('forbidden', None, None)
 
         response = self._post('New Name')
 
-        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.status_code, 500)
+        self.assertFalse(json.loads(response.content.decode())['success'])
+        mock_mail_client_cls.return_value.update_individual.assert_not_called()
         self.user.refresh_from_db()
-        self.assertEqual(self.user.display_name, 'New Name')
+        self.assertNotEqual(self.user.display_name, 'New Name')
 
     @patch('thunderbird_accounts.mail.display_name.KeycloakClient')
     @patch('thunderbird_accounts.mail.display_name.MailClient')
@@ -326,6 +330,15 @@ class DisplayNameApiTestCase(TestCase):
     @patch('thunderbird_accounts.mail.display_name.MailClient')
     def test_display_name_over_the_maximum_length_is_rejected(self, mock_mail_client_cls, mock_keycloak_cls):
         response = self._post('a' * 151)
+
+        self.assertEqual(response.status_code, 400)
+        mock_keycloak_cls.return_value.update_user.assert_not_called()
+        mock_mail_client_cls.return_value.update_individual.assert_not_called()
+
+    @patch('thunderbird_accounts.mail.display_name.KeycloakClient')
+    @patch('thunderbird_accounts.mail.display_name.MailClient')
+    def test_display_name_of_255_bytes_or_more_is_rejected(self, mock_mail_client_cls, mock_keycloak_cls):
+        response = self._post('あ' * 100)
 
         self.assertEqual(response.status_code, 400)
         mock_keycloak_cls.return_value.update_user.assert_not_called()

@@ -41,9 +41,9 @@ from thunderbird_accounts.mail.app_passwords import (
 )
 from thunderbird_accounts.mail.clients import MailClient
 from thunderbird_accounts.mail.display_name import (
-    DISPLAY_NAME_MAX_LENGTH,
     DISPLAY_NAME_PROHIBITED_CHARACTERS,
     has_prohibited_characters,
+    is_too_long,
     set_display_name,
 )
 from thunderbird_accounts.mail.clients.mail_client_jmap import MailClientUserJMAP
@@ -302,14 +302,8 @@ def display_name_set(request: HttpRequest):
     if not display_name:
         return JsonResponse({'success': False, 'error': str(_('Display name is required'))}, status=400)
 
-    if len(display_name) > DISPLAY_NAME_MAX_LENGTH:
-        return JsonResponse(
-            {
-                'success': False,
-                'error': str(_('Display name must be %(max)d characters or fewer.') % {'max': DISPLAY_NAME_MAX_LENGTH}),
-            },
-            status=400,
-        )
+    if is_too_long(display_name):
+        return JsonResponse({'success': False, 'error': str(_('Display name is too long.'))}, status=400)
 
     if has_prohibited_characters(display_name):
         return JsonResponse(
