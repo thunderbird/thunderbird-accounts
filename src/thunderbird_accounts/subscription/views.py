@@ -35,6 +35,7 @@ from thunderbird_accounts.subscription.send_client import (
 )
 from thunderbird_accounts.subscription.decorators import active_subscription_required, inject_paddle
 from thunderbird_accounts.subscription.models import Plan, Price, Subscription, Transaction
+from thunderbird_accounts.subscription.payment_methods import is_popup_payment_type
 from thunderbird_accounts.core.exceptions import UnexpectedBehaviour
 
 # We only need this here right now
@@ -176,14 +177,7 @@ def paddle_transaction_complete(request: HttpRequest, paddle: Client):
          * Pix
          * UPI
         """
-        if payment_type in [
-            PaymentMethodType.Paypal.value,
-            # We don't use these, but for completeness' sake.
-            PaymentMethodType.Alipay.value,
-            PaymentMethodType.Bancontact.value,
-            PaymentMethodType.Ideal.value,
-            PaymentMethodType.KoreaLocal.value,
-        ]:
+        if is_popup_payment_type(payment_type):
             # Tell their window to close
             return TemplateResponse(
                 request,

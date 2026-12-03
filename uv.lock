@@ -1932,7 +1932,7 @@ requires-dist = [
     { name = "maxminddb", specifier = ">=3.1.1" },
     { name = "mozilla-django-oidc", specifier = ">=5.0.2" },
     { name = "myst-parser", marker = "extra == 'docs'" },
-    { name = "paddle-python-sdk", marker = "extra == 'subscription'", specifier = ">=1.6.0" },
+    { name = "paddle-python-sdk", marker = "extra == 'subscription'", specifier = ">=1.12.0" },
     { name = "posthog", specifier = ">=7.15.4" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.3.4" },
     { name = "pydantic", extras = ["email", "timezone"], specifier = ">=2.13.4" },
