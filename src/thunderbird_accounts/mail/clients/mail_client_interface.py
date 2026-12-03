@@ -109,6 +109,11 @@ class MailClientInterface:
     ):
         raise NotImplementedError()
 
+    def rename_identities(self, principal_id: str, old_name: str, new_name: str) -> int:
+        """Rename the account's JMAP identities whose name is old_name, and return how many changed.
+        Identities with any other name are left alone."""
+        raise NotImplementedError()
+
     def update_quota(self, principal_id: str, quota: int):
         raise NotImplementedError()
 

@@ -42,6 +42,7 @@ from thunderbird_accounts.mail.exceptions import (
     DomainNotFoundError,
     DomainSetError,
     FailedToCreateDKIM,
+    IdentitySetError,
     InvalidJMapResponseError,
     JMapError,
 )
@@ -1037,6 +1038,82 @@ class MailClientAdminJMAP(MailClientInterface, BaseJMAP):
             raise ValueError('You must provide at least one field to change.')
 
         self.update_account(principal_id, stalwart.AccountUpdate(**fields))
+
+    def rename_identities(self, principal_id: str, old_name: str, new_name: str) -> int:
+        """Rename the account's JMAP identities whose name is old_name, and return how many changed.
+        Identities with any other name are left alone, since mail clients can create and rename their own.
+
+        Stalwart copies the account description into an identity's name when it creates the identity and does
+        not update it afterwards. Acting on another account's identities requires the `impersonate` permission.
+
+        :raises AccountNotFoundError: If the account is not found within Stalwart.
+        :raises IdentitySetError: If Stalwart rejects the identity read or update."""
+        if old_name == new_name:
+            return 0
+
+        self.preflight_check()
+
+        response = self.client.request(
+            JMapRequest(
+                using=['urn:ietf:params:jmap:core', 'urn:stalwart:jmap'],
+                method_calls=[self._query_account_by_principal_id(principal_id)],
+            )
+        )
+
+        if not response.method_responses or response.method_responses[0].arguments.get('total') == 0:
+            raise AccountNotFoundError(principal_id)
+
+        stalwart_pkid = response.method_responses[0].arguments.get('ids', [])[0]
+        using = ['urn:ietf:params:jmap:core', 'urn:ietf:params:jmap:submission']
+
+        response = self.client.request(
+            JMapRequest(
+                using=using,
+                method_calls=[
+                    Invocation(
+                        name='Identity/get',
+                        arguments={'accountId': stalwart_pkid, 'properties': ['name']},
+                        method_call_id='0',
+                    ),
+                ],
+            )
+        )
+
+        method_response = response.method_responses[0]
+        if method_response.name == 'error':
+            raise self._handle_jmap_error(method_response.arguments, IdentitySetError)
+
+        identity_ids = [
+            identity['id'] for identity in method_response.arguments.get('list', []) if identity.get('name') == old_name
+        ]
+        if not identity_ids:
+            return 0
+
+        response = self.client.request(
+            JMapRequest(
+                using=using,
+                method_calls=[
+                    Invocation(
+                        name='Identity/set',
+                        arguments={
+                            'accountId': stalwart_pkid,
+                            'update': {identity_id: {'name': new_name} for identity_id in identity_ids},
+                        },
+                        method_call_id='0',
+                    ),
+                ],
+            )
+        )
+
+        method_response = response.method_responses[0]
+        if method_response.name == 'error':
+            raise self._handle_jmap_error(method_response.arguments, IdentitySetError)
+
+        error = method_response.arguments.get('notUpdated')
+        if error:
+            raise self._handle_jmap_error(list(error.values())[0], IdentitySetError)
+
+        return len(identity_ids)
 
     def update_quota(self, principal_id: str, quota: int) -> None:
         account = stalwart.AccountUpdate(**{'quotas/maxDiskQuota': quota})

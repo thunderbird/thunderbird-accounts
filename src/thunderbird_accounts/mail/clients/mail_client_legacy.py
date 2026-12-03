@@ -577,6 +577,10 @@ class MailClientLegacy(MailClientInterface):
             logging.error(f'[update_individual] err: {data}')
             raise RuntimeError(data)
 
+    def rename_identities(self, principal_id: str, old_name: str, new_name: str) -> int:
+        """Not supported through the legacy management API; identities are left as they are."""
+        return 0
+
     def update_quota(self, principal_id: str, quota: int):
         update_data = [
             {'action': 'set', 'field': 'quota', 'value': quota},

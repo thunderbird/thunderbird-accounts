@@ -67,6 +67,13 @@ class AccountSetError(JMapError):
         return f'AccountSetError: {self.type} : {self.description or self.fields}'
 
 
+class IdentitySetError(JMapError):
+    """Raise when Stalwart rejects reading or updating an account's JMAP identities"""
+
+    def __str__(self):
+        return f'IdentitySetError: {self.type} : {self.description or self.fields}'
+
+
 class AppPasswordSetError(JMapError):
     """Raise when an app password is not found in Stalwart"""
 
