@@ -3,6 +3,8 @@ from io import StringIO
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import requests
+
 from django.conf import settings
 from django.core.management import call_command
 from django.core.management.base import CommandError
@@ -254,15 +256,60 @@ class WildcardSenderReconcileTests(TestCase):
         self.assertEqual(self.stalwart.keys, {'gone@example.org|removed.test': 'orphan'})
         self.assertEqual(self.stalwart.reloads, 0)
 
-    def test_no_reload_and_one_query_when_already_in_step(self):
+    def test_reloads_even_when_already_in_step(self):
         create_domain(self.stalwart, self.user, 'custom.test')
         self.stalwart.keys = {f'{self.primary}|custom.test': 'existing-id'}
 
         with self.assertNumQueries(1):
             result = wildcard_senders.reconcile(self.stalwart)
 
-        self.assertEqual(result, {'created': [], 'removed': []})
-        self.assertEqual(self.stalwart.reloads, 0)
+        self.assertEqual(result, {'created': [], 'removed': [], 'failed': []})
+        self.assertEqual(self.stalwart.reloads, 1)
+
+    def test_rejected_key_does_not_block_removals_other_keys_or_the_reload(self):
+        create_domain(self.stalwart, self.user, 'a-rejected.test')
+        create_domain(self.stalwart, self.user, 'b-accepted.test')
+        self.stalwart.keys = {'gone@example.org|removed.test': 'orphan'}
+        create = self.stalwart.create_lookup_key
+
+        def create_unless_rejected(namespace, key):
+            if 'a-rejected.test' in key:
+                raise LookupKeySetError('validationFailed', None, None)
+            return create(namespace, key)
+
+        self.stalwart.create_lookup_key = create_unless_rejected
+
+        result = wildcard_senders.reconcile(self.stalwart)
+
+        self.assertEqual(result['failed'], [f'{self.primary}|a-rejected.test'])
+        self.assertEqual(result['created'], [f'{self.primary}|b-accepted.test'])
+        self.assertEqual(set(self.stalwart.keys), {f'{self.primary}|b-accepted.test'})
+        self.assertEqual(self.stalwart.reloads, 1)
+
+    def test_reloads_when_stalwart_becomes_unreachable_while_creating(self):
+        create_domain(self.stalwart, self.user, 'missing.test')
+        self.stalwart.keys = {'gone@example.org|removed.test': 'orphan'}
+
+        def unreachable(namespace, key):
+            raise requests.ConnectionError()
+
+        self.stalwart.create_lookup_key = unreachable
+
+        with self.assertRaises(requests.ConnectionError):
+            wildcard_senders.reconcile(self.stalwart)
+
+        self.assertEqual(self.stalwart.keys, {})
+        self.assertEqual(self.stalwart.reloads, 1)
+
+    def test_failed_removal_stops_the_run(self):
+        create_domain(self.stalwart, self.user, 'missing.test')
+        self.stalwart.keys = {'gone@example.org|removed.test': 'orphan'}
+        self.stalwart.fail_delete = True
+
+        with self.assertRaises(LookupKeySetError):
+            wildcard_senders.reconcile(self.stalwart)
+
+        self.assertEqual(set(self.stalwart.keys), {'gone@example.org|removed.test'})
 
     def test_drift_that_a_second_read_does_not_confirm_is_left_alone(self):
         create_domain(self.stalwart, self.user, 'custom.test')
@@ -274,7 +321,7 @@ class WildcardSenderReconcileTests(TestCase):
         with patch.object(wildcard_senders, '_expected_keys', lambda client: next(reads)):
             result = wildcard_senders.reconcile(self.stalwart)
 
-        self.assertEqual(result, {'created': [], 'removed': []})
+        self.assertEqual(result, {'created': [], 'removed': [], 'failed': []})
         self.assertEqual(self.stalwart.keys, {key: 'existing-id'})
 
     @patch('thunderbird_accounts.mail.wildcard_senders.MailClient')
@@ -303,6 +350,19 @@ class WildcardSenderReconcileTests(TestCase):
 
         self.assertIn(f'created: {self.primary}|custom.test', out.getvalue())
         self.assertIn('1 created, 0 removed.', out.getvalue())
+
+    @patch('thunderbird_accounts.mail.wildcard_senders.MailClient')
+    def test_command_fails_when_stalwart_rejects_a_key(self, mail_client_cls):
+        create_domain(self.stalwart, self.user, 'custom.test')
+
+        def refuse(namespace, key):
+            raise LookupKeySetError('validationFailed', None, None)
+
+        self.stalwart.create_lookup_key = refuse
+        mail_client_cls.return_value = self.stalwart
+
+        with self.assertRaises(CommandError):
+            call_command('sync_wildcard_senders', stdout=StringIO())
 
     @override_settings(STALWART_ADMIN_API_USE_JMAP=False)
     def test_command_refuses_the_legacy_stalwart_api(self):

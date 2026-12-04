@@ -15,6 +15,7 @@ from django.conf import settings
 
 from thunderbird_accounts.authentication.models import User
 from thunderbird_accounts.mail.clients import MailClient
+from thunderbird_accounts.mail.exceptions import LookupKeySetError
 from thunderbird_accounts.mail.models import Domain
 from thunderbird_accounts.mail.types import stalwart
 
@@ -126,8 +127,9 @@ def _expected_keys(client) -> set[str]:
 
 
 def reconcile(client=None, dry_run: bool = False) -> dict[str, list[str]]:
-    """Make the whole lookup namespace match the catch-alls on custom domains: add missing keys and remove keys
-    no catch-all accounts for. Returns the keys ``created`` and ``removed``."""
+    """Make the whole lookup namespace match the catch-alls on custom domains: remove keys no catch-all accounts
+    for, add missing keys, and reload. Returns the keys ``created`` and ``removed``, and those that ``failed``
+    to be created."""
     client = client or MailClient()
     namespace = settings.STALWART_WILDCARD_SENDERS_NAMESPACE
     existing = client.list_lookup_keys(namespace)
@@ -141,12 +143,22 @@ def reconcile(client=None, dry_run: bool = False) -> dict[str, list[str]]:
         created = [key for key in created if key in confirmed]
         removed = [key for key in removed if key not in confirmed]
 
-    if dry_run or not (created or removed):
-        return {'created': created, 'removed': removed}
+    if dry_run:
+        return {'created': created, 'removed': removed, 'failed': []}
 
-    for key in created:
-        client.create_lookup_key(namespace, key)
+    # Removals go first so that a key Stalwart rejects cannot keep an unaccounted one alive.
     client.delete_lookup_key([existing[key] for key in removed])
-    client.reload_lookup_stores()
 
-    return {'created': created, 'removed': removed}
+    failed = []
+    try:
+        for key in created:
+            try:
+                client.create_lookup_key(namespace, key)
+            except LookupKeySetError as ex:
+                logging.warning(f'[wildcard_senders] Stalwart rejected the key {key}: {ex}')
+                failed.append(key)
+    finally:
+        # Unconditional: an earlier reload may have failed after its keys were stored.
+        client.reload_lookup_stores()
+
+    return {'created': [key for key in created if key not in failed], 'removed': removed, 'failed': failed}
