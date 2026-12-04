@@ -56,10 +56,15 @@ def _current_key(client, domain: Domain) -> str | None:
     return key_for(stalwart_domains[0]) if stalwart_domains else None
 
 
+def may_have_key(domain: Domain) -> bool:
+    """Verification is the proof of ownership, so only a verified domain's catch-all carries the right to send."""
+    return domain.status == Domain.DomainStatus.VERIFIED
+
+
 def add_domain(domain: Domain, client=None) -> bool:
     """Create the key for ``domain`` once its catch-all is set in Stalwart. Returns whether there was one to
     create."""
-    if not is_enabled():
+    if not is_enabled() or not may_have_key(domain):
         return False
 
     client = client or MailClient()
@@ -96,10 +101,10 @@ def move_user_catch_alls(user: User, old_primary_email: str, new_primary_email: 
         return 0
 
     client = client or MailClient()
-    domain_ids = [domain.stalwart_id for domain in user.domains.all() if domain.stalwart_id]
+    domains = {domain.stalwart_id: domain for domain in user.domains.all() if domain.stalwart_id}
     namespace = settings.STALWART_WILDCARD_SENDERS_NAMESPACE
     moved = 0
-    for stalwart_domain in client.get_domains_by_id(domain_ids):
+    for stalwart_domain in client.get_domains_by_id(list(domains)):
         if (stalwart_domain.catch_all_address or '').lower() != old_primary_email.lower():
             continue
 
@@ -108,7 +113,7 @@ def move_user_catch_alls(user: User, old_primary_email: str, new_primary_email: 
             client.remove_lookup_key(namespace, old_key)
         client.update_domain(stalwart_domain.name, stalwart.DomainUpdate(catch_all_address=new_primary_email))
         new_key = build_key(new_primary_email, stalwart_domain.name)
-        if new_key:
+        if new_key and may_have_key(domains[stalwart_domain.id]):
             client.create_lookup_key(namespace, new_key)
         moved += 1
 
@@ -118,9 +123,12 @@ def move_user_catch_alls(user: User, old_primary_email: str, new_primary_email: 
 
 
 def _expected_keys(client) -> set[str]:
-    """Every key that should exist, from the catch-alls on the custom domains Stalwart holds."""
+    """Every key that should exist, from the catch-alls on the verified custom domains Stalwart holds."""
     domain_ids = list(
-        Domain.objects.exclude(stalwart_id__isnull=True).exclude(stalwart_id='').values_list('stalwart_id', flat=True)
+        Domain.objects.filter(status=Domain.DomainStatus.VERIFIED)
+        .exclude(stalwart_id__isnull=True)
+        .exclude(stalwart_id='')
+        .values_list('stalwart_id', flat=True)
     )
     keys = (key_for(stalwart_domain) for stalwart_domain in client.get_domains_by_id(domain_ids))
     return {key for key in keys if key}
