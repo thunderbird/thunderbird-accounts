@@ -1,5 +1,6 @@
 import json
 from io import StringIO
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.conf import settings
@@ -10,8 +11,8 @@ from django.urls import reverse
 
 from thunderbird_accounts.authentication.models import User
 from thunderbird_accounts.authentication.utils import delete_user_data
-from thunderbird_accounts.mail import wildcard_senders
 from thunderbird_accounts.mail import tasks as mail_tasks
+from thunderbird_accounts.mail import wildcard_senders
 from thunderbird_accounts.mail.exceptions import LookupKeySetError
 from thunderbird_accounts.mail.models import Account, Domain, Email
 from thunderbird_accounts.subscription.models import Subscription
@@ -19,14 +20,61 @@ from thunderbird_accounts.subscription.models import Subscription
 NAMESPACE = settings.STALWART_WILDCARD_SENDERS_NAMESPACE
 
 
-class FakeLookupClient:
-    """Stands in for the lookup key part of MailClientAdminJMAP."""
+class FakeStalwart:
+    """Stands in for the domain, catch-all and lookup key parts of MailClientAdminJMAP. ``events`` records each
+    change with the lookup keys present when it happened."""
 
-    def __init__(self, keys: dict[str, str] | None = None):
-        self.keys = dict(keys or {})
+    def __init__(self):
+        self.domains = {}
+        self.keys = {}
         self.reloads = 0
         self.next_id = 1
         self.fail_delete = False
+        self.events = []
+
+    def add_domain(self, stalwart_id: str, name: str, catch_all_address: str | None = None):
+        self.domains[stalwart_id] = SimpleNamespace(id=stalwart_id, name=name, catch_all_address=catch_all_address)
+
+    def _domain_named(self, name):
+        return next(domain for domain in self.domains.values() if domain.name == name)
+
+    # Domains
+
+    def get_domains_by_id(self, domain_ids):
+        return [self.domains[domain_id] for domain_id in domain_ids if domain_id in self.domains]
+
+    def get_domain(self, name):
+        return self._domain_named(name)
+
+    def update_domain(self, name, data):
+        self.events.append(('update_domain', name, dict(self.keys)))
+        self._domain_named(name).catch_all_address = data.catch_all_address
+
+    def delete_domain(self, name):
+        self.events.append(('delete_domain', name, dict(self.keys)))
+        del self.domains[self._domain_named(name).id]
+
+    # Aliases
+
+    def _set_catch_alls(self, emails, address):
+        for email in [emails] if isinstance(emails, str) else emails:
+            if email.startswith('@'):
+                self._domain_named(email[1:]).catch_all_address = address
+
+    def save_email_addresses(self, principal_id, emails):
+        self.events.append(('save', emails, dict(self.keys)))
+        self._set_catch_alls(emails, principal_id)
+
+    def delete_email_addresses(self, principal_id, emails):
+        self.events.append(('delete', emails, dict(self.keys)))
+        self._set_catch_alls(emails, None)
+
+    def replace_email_addresses(self, principal_id, emails):
+        self.events.append(('replace', emails, dict(self.keys)))
+        self._set_catch_alls([old for old, _ in emails], None)
+        self._set_catch_alls([new for _, new in emails], principal_id)
+
+    # Lookup keys
 
     def create_lookup_key(self, namespace, key):
         assert namespace == NAMESPACE
@@ -40,6 +88,9 @@ class FakeLookupClient:
             raise LookupKeySetError('forbidden', None, None)
         pkids = [pkid] if isinstance(pkid, str) else pkid
         self.keys = {key: value for key, value in self.keys.items() if value not in pkids}
+
+    def remove_lookup_key(self, namespace, key):
+        self.delete_lookup_key(self.create_lookup_key(namespace, key))
 
     def list_lookup_keys(self, namespace):
         assert namespace == NAMESPACE
@@ -57,110 +108,108 @@ def create_mail_user(local_part: str) -> User:
     return user
 
 
-def create_domain(user: User, name: str, catch_all: bool = True, **kwargs) -> Domain:
-    """A verified custom domain, by default with a catch-all delivering to its owner."""
-    domain = Domain.objects.create(name=name, user=user, status=Domain.DomainStatus.VERIFIED, **kwargs)
+def create_domain(stalwart: FakeStalwart, user: User, name: str, catch_all: bool = True) -> Domain:
+    """A verified custom domain that is also in Stalwart, by default with a catch-all delivering to its owner."""
+    stalwart_id = f'id-{name}'
+    domain = Domain.objects.create(name=name, user=user, status=Domain.DomainStatus.VERIFIED, stalwart_id=stalwart_id)
+    stalwart.add_domain(stalwart_id, name, user.stalwart_primary_email if catch_all else None)
     if catch_all:
-        Email.objects.create(address=f'@{name}'.lower(), type=Email.EmailType.ALIAS, account=user.account_set.first())
+        Email.objects.create(address=f'@{name}', type=Email.EmailType.ALIAS, account=user.account_set.first())
     return domain
 
 
 @override_settings(STALWART_ADMIN_API_USE_JMAP=True)
-class WildcardSenderSyncTests(TestCase):
+class WildcardSenderKeyTests(TestCase):
     def setUp(self):
-        self.user = create_mail_user('Jane')
-        self.primary = self.user.stalwart_primary_email.lower()
-        self.client_ = FakeLookupClient()
+        self.user = create_mail_user('jane')
+        self.primary = self.user.stalwart_primary_email
+        self.stalwart = FakeStalwart()
 
-    def test_add_domain_creates_a_lowercase_key_and_reloads(self):
-        domain = create_domain(self.user, 'Custom.test')
+    def test_add_domain_creates_the_key_from_stalwarts_domain_and_reloads(self):
+        domain = create_domain(self.stalwart, self.user, 'custom.test')
+        # Stalwart's stored form, not the local one, decides the key.
+        self.stalwart.domains[domain.stalwart_id].name = 'xn--custom-stored.test'
+        self.stalwart.domains[domain.stalwart_id].catch_all_address = 'Jane@Example.org'
 
-        self.assertTrue(wildcard_senders.add_domain(domain, self.client_))
+        self.assertTrue(wildcard_senders.add_domain(domain, self.stalwart))
 
-        key = f'{self.primary}|custom.test'
-        self.assertEqual(self.client_.keys, {key: 'key-1'})
-        self.assertEqual(self.client_.reloads, 1)
-        domain.refresh_from_db()
-        self.assertEqual((domain.wildcard_sender_key, domain.wildcard_sender_stalwart_id), (key, 'key-1'))
+        self.assertEqual(self.stalwart.keys, {'jane@example.org|xn--custom-stored.test': 'key-1'})
+        self.assertEqual(self.stalwart.reloads, 1)
 
-    def test_add_domain_is_a_no_op_once_the_key_is_recorded(self):
-        domain = create_domain(self.user, 'custom.test')
-        wildcard_senders.add_domain(domain, self.client_)
+    def test_domain_without_a_catch_all_gets_no_key(self):
+        domain = create_domain(self.stalwart, self.user, 'third.test', catch_all=False)
 
-        self.assertFalse(wildcard_senders.add_domain(domain, self.client_))
-        self.assertEqual(self.client_.reloads, 1)
+        self.assertFalse(wildcard_senders.add_domain(domain, self.stalwart))
+        self.assertEqual(self.stalwart.keys, {})
+        self.assertEqual(self.stalwart.reloads, 0)
 
-    def test_owner_without_a_mailbox_gets_no_key(self):
-        user = User.objects.create(username='nomailbox@example.org', oidc_id='oidc-nomailbox')
-        domain = create_domain(user, 'custom.test', catch_all=False)
+    def test_domain_that_is_not_in_stalwart_gets_no_key(self):
+        unverified = Domain.objects.create(name='pending.test', user=self.user)
+        missing = Domain.objects.create(name='missing.test', user=self.user, stalwart_id='gone')
 
-        self.assertFalse(wildcard_senders.add_domain(domain, self.client_))
-        self.assertEqual(self.client_.keys, {})
+        self.assertFalse(wildcard_senders.add_domain(unverified, self.stalwart))
+        self.assertFalse(wildcard_senders.add_domain(missing, self.stalwart))
+        self.assertEqual(self.stalwart.keys, {})
 
     def test_key_longer_than_stalwart_stores_is_skipped(self):
-        domain = create_domain(self.user, 'custom.test')
+        domain = create_domain(self.stalwart, self.user, 'custom.test')
+        self.stalwart.domains[domain.stalwart_id].catch_all_address = f'{"a" * 250}@example.org'
 
-        self.assertFalse(wildcard_senders.add_domain(domain, self.client_, primary_email=f'{"a" * 250}@example.org'))
-        self.assertEqual(self.client_.keys, {})
+        self.assertFalse(wildcard_senders.add_domain(domain, self.stalwart))
+        self.assertEqual(self.stalwart.keys, {})
 
-    def test_only_domains_with_a_catch_all_are_expected_to_have_a_key(self):
-        with_catch_all = create_domain(self.user, 'second.test')
-        without_catch_all = create_domain(self.user, 'third.test', catch_all=False)
+    def test_remove_domain_deletes_the_key_and_reloads(self):
+        domain = create_domain(self.stalwart, self.user, 'custom.test')
+        wildcard_senders.add_domain(domain, self.stalwart)
 
-        self.assertEqual(wildcard_senders.expected_key(with_catch_all), f'{self.primary}|second.test')
-        self.assertIsNone(wildcard_senders.expected_key(without_catch_all))
+        self.assertTrue(wildcard_senders.remove_domain(domain, self.stalwart))
 
-    def test_catch_all_owned_by_another_account_does_not_count(self):
-        other = create_mail_user('other')
-        domain = create_domain(self.user, 'custom.test', catch_all=False)
-        Email.objects.create(address='@custom.test', type=Email.EmailType.ALIAS, account=other.account_set.first())
+        self.assertEqual(self.stalwart.keys, {})
+        self.assertEqual(self.stalwart.reloads, 2)
 
-        self.assertIsNone(wildcard_senders.expected_key(domain))
+    def test_remove_domain_without_a_catch_all_touches_nothing(self):
+        domain = create_domain(self.stalwart, self.user, 'third.test', catch_all=False)
 
-    def test_primary_address_change_rekeys_only_catch_all_domains_with_one_reload(self):
-        domains = [create_domain(self.user, 'one.test'), create_domain(self.user, 'two.test')]
-        create_domain(self.user, 'three.test', catch_all=False)
-        for domain in domains:
-            wildcard_senders.add_domain(domain, self.client_)
-        self.client_.reloads = 0
+        self.assertFalse(wildcard_senders.remove_domain(domain, self.stalwart))
+        self.assertEqual(self.stalwart.reloads, 0)
 
-        changed = wildcard_senders.sync_user_domains(self.user, self.client_, primary_email='New@Example.org')
-
-        self.assertEqual(changed, 2)
-        self.assertEqual(set(self.client_.keys), {'new@example.org|one.test', 'new@example.org|two.test'})
-        self.assertEqual(self.client_.reloads, 1)
-
-    def test_remove_domain_deletes_the_key_and_clears_the_record(self):
-        domain = create_domain(self.user, 'custom.test')
-        wildcard_senders.add_domain(domain, self.client_)
-
-        self.assertTrue(wildcard_senders.remove_domain(domain, self.client_))
-
-        self.assertEqual(self.client_.keys, {})
-        self.assertEqual(self.client_.reloads, 2)
-        domain.refresh_from_db()
-        self.assertIsNone(domain.wildcard_sender_key)
-        self.assertIsNone(domain.wildcard_sender_stalwart_id)
-
-    def test_remove_domain_raises_and_keeps_the_record_when_stalwart_refuses(self):
-        domain = create_domain(self.user, 'custom.test')
-        wildcard_senders.add_domain(domain, self.client_)
-        self.client_.fail_delete = True
+    def test_remove_domain_raises_when_stalwart_refuses(self):
+        domain = create_domain(self.stalwart, self.user, 'custom.test')
+        wildcard_senders.add_domain(domain, self.stalwart)
+        self.stalwart.fail_delete = True
 
         with self.assertRaises(LookupKeySetError):
-            wildcard_senders.remove_domain(domain, self.client_)
+            wildcard_senders.remove_domain(domain, self.stalwart)
+        self.assertEqual(len(self.stalwart.keys), 1)
 
-        domain.refresh_from_db()
-        self.assertEqual(domain.wildcard_sender_stalwart_id, 'key-1')
+    def test_renamed_account_takes_its_catch_alls_and_keys_along(self):
+        other = create_mail_user('other')
+        moved = create_domain(self.stalwart, self.user, 'second.test')
+        create_domain(self.stalwart, self.user, 'third.test', catch_all=False)
+        untouched = create_domain(self.stalwart, other, 'other.test')
+        for domain in (moved, untouched):
+            wildcard_senders.add_domain(domain, self.stalwart)
+        self.stalwart.reloads = 0
+
+        count = wildcard_senders.move_user_catch_alls(self.user, self.primary, 'new@example.org', self.stalwart)
+
+        self.assertEqual(count, 1)
+        self.assertEqual(self.stalwart.domains[moved.stalwart_id].catch_all_address, 'new@example.org')
+        self.assertEqual(
+            set(self.stalwart.keys), {'new@example.org|second.test', f'{other.stalwart_primary_email}|other.test'}
+        )
+        self.assertEqual(self.stalwart.reloads, 1)
+        # The old key was gone before the catch-all moved.
+        self.assertNotIn(f'{self.primary}|second.test', self.stalwart.events[-1][2])
 
     @override_settings(STALWART_ADMIN_API_USE_JMAP=False)
     def test_legacy_stalwart_api_is_left_alone(self):
-        domain = create_domain(self.user, 'custom.test')
+        domain = create_domain(self.stalwart, self.user, 'custom.test')
 
-        self.assertFalse(wildcard_senders.add_domain(domain, self.client_))
-        self.assertEqual(wildcard_senders.sync_user_domains(self.user, self.client_), 0)
-        self.assertFalse(wildcard_senders.remove_domain(domain, self.client_))
-        self.assertEqual(self.client_.keys, {})
+        self.assertFalse(wildcard_senders.add_domain(domain, self.stalwart))
+        self.assertFalse(wildcard_senders.remove_domain(domain, self.stalwart))
+        self.assertEqual(wildcard_senders.move_user_catch_alls(self.user, self.primary, 'new@example.org'), 0)
+        self.assertEqual(self.stalwart.keys, {})
 
 
 @override_settings(STALWART_ADMIN_API_USE_JMAP=True)
@@ -168,96 +217,75 @@ class WildcardSenderReconcileTests(TestCase):
     def setUp(self):
         self.user = create_mail_user('jane')
         self.primary = self.user.stalwart_primary_email
+        self.stalwart = FakeStalwart()
 
-    def test_adds_missing_relinks_existing_and_removes_unaccounted_keys(self):
-        missing = create_domain(self.user, 'missing.test')
-        relinked = create_domain(self.user, 'relinked.test')
-        create_domain(self.user, 'nocatchall.test', catch_all=False)
-        client = FakeLookupClient(
-            {f'{self.primary}|relinked.test': 'existing-id', 'gone@example.org|removed.test': 'orphan-id'}
-        )
+    def test_adds_missing_keys_and_removes_unaccounted_ones(self):
+        create_domain(self.stalwart, self.user, 'missing.test')
+        create_domain(self.stalwart, self.user, 'present.test')
+        create_domain(self.stalwart, self.user, 'nocatchall.test', catch_all=False)
+        self.stalwart.keys = {f'{self.primary}|present.test': 'existing-id', 'gone@example.org|removed.test': 'orphan'}
 
-        result = wildcard_senders.reconcile(client)
+        result = wildcard_senders.reconcile(self.stalwart)
 
         self.assertEqual(result['created'], [f'{self.primary}|missing.test'])
         self.assertEqual(result['removed'], ['gone@example.org|removed.test'])
-        self.assertEqual(set(client.keys), {f'{self.primary}|missing.test', f'{self.primary}|relinked.test'})
-        self.assertEqual(client.reloads, 1)
-        missing.refresh_from_db()
-        relinked.refresh_from_db()
-        self.assertEqual(missing.wildcard_sender_stalwart_id, 'key-1')
-        self.assertEqual(relinked.wildcard_sender_stalwart_id, 'existing-id')
+        self.assertEqual(set(self.stalwart.keys), {f'{self.primary}|missing.test', f'{self.primary}|present.test'})
+        self.assertEqual(self.stalwart.reloads, 1)
+
+    def test_stalwart_decides_which_catch_alls_exist(self):
+        # A local catch-all row that Stalwart does not have, and a Stalwart catch-all without a local row.
+        local_only = create_domain(self.stalwart, self.user, 'localonly.test')
+        self.stalwart.domains[local_only.stalwart_id].catch_all_address = None
+        stalwart_only = create_domain(self.stalwart, self.user, 'stalwartonly.test', catch_all=False)
+        self.stalwart.domains[stalwart_only.stalwart_id].catch_all_address = self.primary
+
+        wildcard_senders.reconcile(self.stalwart)
+
+        self.assertEqual(set(self.stalwart.keys), {f'{self.primary}|stalwartonly.test'})
 
     def test_dry_run_changes_nothing(self):
-        domain = create_domain(self.user, 'missing.test')
-        client = FakeLookupClient({'gone@example.org|removed.test': 'orphan-id'})
+        create_domain(self.stalwart, self.user, 'missing.test')
+        self.stalwart.keys = {'gone@example.org|removed.test': 'orphan'}
 
-        result = wildcard_senders.reconcile(client, dry_run=True)
+        result = wildcard_senders.reconcile(self.stalwart, dry_run=True)
 
         self.assertEqual(result['created'], [f'{self.primary}|missing.test'])
         self.assertEqual(result['removed'], ['gone@example.org|removed.test'])
-        self.assertEqual(client.keys, {'gone@example.org|removed.test': 'orphan-id'})
-        self.assertEqual(client.reloads, 0)
-        domain.refresh_from_db()
-        self.assertIsNone(domain.wildcard_sender_key)
+        self.assertEqual(self.stalwart.keys, {'gone@example.org|removed.test': 'orphan'})
+        self.assertEqual(self.stalwart.reloads, 0)
 
-    def test_no_reload_when_already_in_step(self):
-        create_domain(self.user, 'custom.test')
-        client = FakeLookupClient({f'{self.primary}|custom.test': 'existing-id'})
+    def test_no_reload_and_one_query_when_already_in_step(self):
+        create_domain(self.stalwart, self.user, 'custom.test')
+        self.stalwart.keys = {f'{self.primary}|custom.test': 'existing-id'}
 
-        self.assertEqual(wildcard_senders.reconcile(client), {'created': [], 'removed': []})
-        self.assertEqual(client.reloads, 0)
-
-    def test_cost_does_not_grow_with_domains_that_have_no_catch_all(self):
-        for index in range(5):
-            create_domain(self.user, f'plain{index}.test', catch_all=False)
-        key = f'{self.primary}|custom.test'
-        create_domain(self.user, 'custom.test', wildcard_sender_key=key, wildcard_sender_stalwart_id='existing-id')
-        client = FakeLookupClient({key: 'existing-id'})
-
-        # Catch-alls, their primary addresses, and their domains.
-        with self.assertNumQueries(3):
-            wildcard_senders.reconcile(client)
-
-    def test_drift_that_a_second_read_does_not_confirm_is_left_alone(self):
-        domain = create_domain(self.user, 'custom.test')
-        key = f'{self.primary}|custom.test'
-        client = FakeLookupClient({key: 'existing-id'})
-        real = wildcard_senders._expected_domains
-        # The first read predates the catch-all, the second sees it.
-        reads = iter([{}, real()])
-
-        with patch.object(wildcard_senders, '_expected_domains', lambda: next(reads)):
-            result = wildcard_senders.reconcile(client)
+        with self.assertNumQueries(1):
+            result = wildcard_senders.reconcile(self.stalwart)
 
         self.assertEqual(result, {'created': [], 'removed': []})
-        self.assertEqual(client.keys, {key: 'existing-id'})
-        domain.refresh_from_db()
-        self.assertIsNone(domain.wildcard_sender_key)
+        self.assertEqual(self.stalwart.reloads, 0)
 
-    def test_removing_a_key_clears_the_record_that_pointed_at_it(self):
-        domain = create_domain(self.user, 'custom.test', catch_all=False)
-        domain.wildcard_sender_key = f'{self.primary}|custom.test'
-        domain.wildcard_sender_stalwart_id = 'stale-id'
-        domain.save()
-        client = FakeLookupClient({domain.wildcard_sender_key: 'stale-id'})
+    def test_drift_that_a_second_read_does_not_confirm_is_left_alone(self):
+        create_domain(self.stalwart, self.user, 'custom.test')
+        key = f'{self.primary}|custom.test'
+        self.stalwart.keys = {key: 'existing-id'}
+        # The first read predates the catch-all, the second sees it.
+        reads = iter([set(), {key}])
 
-        wildcard_senders.reconcile(client)
+        with patch.object(wildcard_senders, '_expected_keys', lambda client: next(reads)):
+            result = wildcard_senders.reconcile(self.stalwart)
 
-        self.assertEqual(client.keys, {})
-        domain.refresh_from_db()
-        self.assertIsNone(domain.wildcard_sender_stalwart_id)
+        self.assertEqual(result, {'created': [], 'removed': []})
+        self.assertEqual(self.stalwart.keys, {key: 'existing-id'})
 
     @patch('thunderbird_accounts.mail.wildcard_senders.MailClient')
     def test_periodic_task_creates_keys_for_existing_catch_alls(self, mail_client_cls):
-        create_domain(self.user, 'custom.test')
-        client = FakeLookupClient()
-        mail_client_cls.return_value = client
+        create_domain(self.stalwart, self.user, 'custom.test')
+        mail_client_cls.return_value = self.stalwart
 
         result = mail_tasks.reconcile_wildcard_senders.apply().get()
 
         self.assertEqual(result['created'], [f'{self.primary}|custom.test'])
-        self.assertEqual(client.reloads, 1)
+        self.assertEqual(self.stalwart.reloads, 1)
 
     @override_settings(STALWART_ADMIN_API_USE_JMAP=False)
     @patch('thunderbird_accounts.mail.wildcard_senders.MailClient')
@@ -267,8 +295,8 @@ class WildcardSenderReconcileTests(TestCase):
 
     @patch('thunderbird_accounts.mail.wildcard_senders.MailClient')
     def test_command_reports_changes(self, mail_client_cls):
-        create_domain(self.user, 'custom.test')
-        mail_client_cls.return_value = FakeLookupClient()
+        create_domain(self.stalwart, self.user, 'custom.test')
+        mail_client_cls.return_value = self.stalwart
         out = StringIO()
 
         call_command('sync_wildcard_senders', stdout=out)
@@ -291,16 +319,13 @@ class WildcardSenderLifecycleTests(TestCase):
         self.primary = self.user.stalwart_primary_email
         Subscription.objects.create(user=self.user, status=Subscription.StatusValues.ACTIVE)
         self.client.force_login(self.user)
+        self.stalwart = FakeStalwart()
 
-    def _stalwart(self, events: list | None = None) -> FakeLookupClient:
-        """A lookup client that also accepts alias and domain calls, recording the keys present at each."""
-        client = FakeLookupClient()
-        events = events if events is not None else []
-        client.events = events
-        client.save_email_addresses = lambda principal, emails: events.append(('save', emails, dict(client.keys)))
-        client.delete_email_addresses = lambda principal, emails: events.append(('delete', emails, dict(client.keys)))
-        client.delete_domain = lambda name: events.append(('delete_domain', name, dict(client.keys)))
-        return client
+    def _with_key(self, name: str) -> Domain:
+        domain = create_domain(self.stalwart, self.user, name)
+        wildcard_senders.add_domain(domain, self.stalwart)
+        self.stalwart.reloads = 0
+        return domain
 
     def _add_alias(self, alias, domain):
         return self.client.post(
@@ -316,42 +341,46 @@ class WildcardSenderLifecycleTests(TestCase):
             content_type='application/json',
         )
 
+    def _remove_domain(self, name):
+        return self.client.delete(
+            reverse('remove_custom_domain'),
+            data=json.dumps({'domain-name': name}),
+            content_type='application/json',
+        )
+
     @patch('thunderbird_accounts.mail.views.MailClient')
     def test_adding_a_catch_all_creates_the_key_after_the_catch_all(self, mail_client_cls):
-        create_domain(self.user, 'second.test', catch_all=False)
-        client = self._stalwart()
-        mail_client_cls.return_value = client
+        create_domain(self.stalwart, self.user, 'second.test', catch_all=False)
+        mail_client_cls.return_value = self.stalwart
 
         response = self._add_alias('*', 'second.test')
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(client.events, [('save', '@second.test', {})])
-        self.assertEqual(client.keys, {f'{self.primary}|second.test': 'key-1'})
-        self.assertEqual(client.reloads, 1)
+        self.assertEqual(self.stalwart.events, [('save', '@second.test', {})])
+        self.assertEqual(self.stalwart.keys, {f'{self.primary}|second.test': 'key-1'})
+        self.assertEqual(self.stalwart.reloads, 1)
 
     @patch('thunderbird_accounts.mail.views.MailClient')
     def test_adding_a_named_alias_creates_no_key(self, mail_client_cls):
-        create_domain(self.user, 'third.test', catch_all=False)
-        client = self._stalwart()
-        mail_client_cls.return_value = client
+        create_domain(self.stalwart, self.user, 'third.test', catch_all=False)
+        mail_client_cls.return_value = self.stalwart
 
         response = self._add_alias('sales', 'third.test')
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(client.keys, {})
-        self.assertEqual(client.reloads, 0)
+        self.assertEqual(self.stalwart.keys, {})
+        self.assertEqual(self.stalwart.reloads, 0)
 
     @patch('thunderbird_accounts.mail.views.sentry_sdk.capture_exception')
     @patch('thunderbird_accounts.mail.views.MailClient')
     def test_catch_all_is_kept_when_the_key_cannot_be_created(self, mail_client_cls, capture):
-        create_domain(self.user, 'second.test', catch_all=False)
-        client = self._stalwart()
+        create_domain(self.stalwart, self.user, 'second.test', catch_all=False)
 
         def refuse(namespace, key):
             raise LookupKeySetError('forbidden', None, None)
 
-        client.create_lookup_key = refuse
-        mail_client_cls.return_value = client
+        self.stalwart.create_lookup_key = refuse
+        mail_client_cls.return_value = self.stalwart
 
         response = self._add_alias('*', 'second.test')
 
@@ -361,93 +390,73 @@ class WildcardSenderLifecycleTests(TestCase):
 
     @patch('thunderbird_accounts.mail.views.MailClient')
     def test_removing_a_catch_all_removes_the_key_first(self, mail_client_cls):
-        domain = create_domain(self.user, 'second.test')
-        client = self._stalwart()
-        wildcard_senders.add_domain(domain, client)
-        mail_client_cls.return_value = client
+        self._with_key('second.test')
+        mail_client_cls.return_value = self.stalwart
 
         response = self._remove_alias('@second.test')
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(client.events, [('delete', '@second.test', {})])
+        self.assertEqual(self.stalwart.events, [('delete', '@second.test', {})])
+        self.assertEqual(self.stalwart.reloads, 1)
         self.assertFalse(Email.objects.filter(address='@second.test').exists())
 
     @patch('thunderbird_accounts.mail.views.MailClient')
     def test_catch_all_is_kept_when_its_key_cannot_be_removed(self, mail_client_cls):
-        domain = create_domain(self.user, 'second.test')
-        client = self._stalwart()
-        wildcard_senders.add_domain(domain, client)
-        client.fail_delete = True
-        mail_client_cls.return_value = client
+        self._with_key('second.test')
+        self.stalwart.fail_delete = True
+        mail_client_cls.return_value = self.stalwart
 
         response = self._remove_alias('@second.test')
 
         self.assertEqual(response.status_code, 500)
-        self.assertEqual(client.events, [])
+        self.assertEqual(self.stalwart.events, [])
         self.assertTrue(Email.objects.filter(address='@second.test').exists())
 
     @patch('thunderbird_accounts.mail.views.MailClient')
     def test_removing_a_named_alias_leaves_the_key(self, mail_client_cls):
-        domain = create_domain(self.user, 'second.test')
+        self._with_key('second.test')
         Email.objects.create(
             address='sales@second.test', type=Email.EmailType.ALIAS, account=self.user.account_set.first()
         )
-        client = self._stalwart()
-        wildcard_senders.add_domain(domain, client)
-        mail_client_cls.return_value = client
+        mail_client_cls.return_value = self.stalwart
 
         response = self._remove_alias('sales@second.test')
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(len(client.keys), 1)
+        self.assertEqual(len(self.stalwart.keys), 1)
 
     @patch('thunderbird_accounts.mail.views.mail_tasks.delete_hosted_dkim_dns_records.delay')
     @patch('thunderbird_accounts.mail.views.MailClient')
     def test_removing_a_domain_removes_its_key_first(self, mail_client_cls, _delete_dkim):
-        domain = create_domain(self.user, 'second.test', stalwart_id='domain-id')
-        client = self._stalwart()
-        wildcard_senders.add_domain(domain, client)
-        mail_client_cls.return_value = client
+        domain = self._with_key('second.test')
+        mail_client_cls.return_value = self.stalwart
 
-        response = self.client.delete(
-            reverse('remove_custom_domain'),
-            data=json.dumps({'domain-name': domain.name}),
-            content_type='application/json',
-        )
+        response = self._remove_domain(domain.name)
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual([(name, keys) for name, _arg, keys in client.events], [('delete', {}), ('delete_domain', {})])
+        self.assertEqual(
+            [(name, keys) for name, _arg, keys in self.stalwart.events], [('delete', {}), ('delete_domain', {})]
+        )
         self.assertFalse(Domain.objects.filter(pk=domain.pk).exists())
 
     @patch('thunderbird_accounts.mail.views.sentry_sdk')
     @patch('thunderbird_accounts.mail.views.MailClient')
     def test_domain_is_kept_when_its_key_cannot_be_removed(self, mail_client_cls, _sentry):
-        domain = create_domain(self.user, 'second.test', stalwart_id='domain-id')
-        client = self._stalwart()
-        wildcard_senders.add_domain(domain, client)
-        client.fail_delete = True
-        mail_client_cls.return_value = client
+        domain = self._with_key('second.test')
+        self.stalwart.fail_delete = True
+        mail_client_cls.return_value = self.stalwart
 
-        response = self.client.delete(
-            reverse('remove_custom_domain'),
-            data=json.dumps({'domain-name': domain.name}),
-            content_type='application/json',
-        )
+        response = self._remove_domain(domain.name)
 
         self.assertEqual(response.status_code, 500)
-        self.assertEqual(client.events, [])
+        self.assertEqual(self.stalwart.events, [])
         self.assertTrue(Domain.objects.filter(pk=domain.pk).exists())
 
     @patch('thunderbird_accounts.mail.tasks.MailClient')
     def test_alias_tasks_follow_catch_all_changes(self, mail_client_cls):
-        second = create_domain(self.user, 'second.test', catch_all=False)
-        create_domain(self.user, 'third.test', catch_all=False)
-        client = self._stalwart()
-        client.replace_email_addresses = lambda principal, emails: client.events.append(
-            ('replace', emails, dict(client.keys))
-        )
-        client.get_domain = lambda name: None
-        mail_client_cls.return_value = client
+        create_domain(self.stalwart, self.user, 'second.test', catch_all=False)
+        create_domain(self.stalwart, self.user, 'third.test', catch_all=False)
+        mail_client_cls.return_value = self.stalwart
         username = self.user.username
         second_key = f'{self.primary}|second.test'
         third_key = f'{self.primary}|third.test'
@@ -455,33 +464,29 @@ class WildcardSenderLifecycleTests(TestCase):
         mail_tasks.add_email_addresses_to_stalwart_account.apply(
             kwargs={'username': username, 'emails': ['@second.test', 'sales@third.test']}
         )
-        self.assertEqual(client.keys, {second_key: 'key-1'})
+        self.assertEqual(set(self.stalwart.keys), {second_key})
 
         mail_tasks.replace_email_addresses_on_stalwart_account.apply(
             kwargs={'username': username, 'emails': [('@second.test', '@third.test')]}
         )
-        self.assertEqual(set(client.keys), {third_key})
+        self.assertEqual(set(self.stalwart.keys), {third_key})
         # The old key was gone before the catch-all moved.
-        self.assertEqual(client.events[-1][2], {})
+        self.assertEqual(self.stalwart.events[-1][2], {})
 
         mail_tasks.delete_email_addresses_from_stalwart_account.apply(
             kwargs={'username': username, 'emails': ['@third.test']}
         )
-        self.assertEqual(client.keys, {})
-        self.assertEqual(client.events[-1][2], {})
-        second.refresh_from_db()
-        self.assertIsNone(second.wildcard_sender_key)
+        self.assertEqual(self.stalwart.keys, {})
+        self.assertEqual(self.stalwart.events[-1][2], {})
 
     @patch('thunderbird_accounts.mail.tasks.delete_hosted_dkim_dns_records.delay')
     @patch('thunderbird_accounts.authentication.clients.KeycloakClient')
     @patch('thunderbird_accounts.mail.wildcard_senders.MailClient')
     @patch('thunderbird_accounts.mail.clients.MailClient')
     def test_deleting_a_user_removes_their_keys(self, _mail_client_cls, lookup_client_cls, _keycloak, _delete_dkim):
-        domain = create_domain(self.user, 'second.test', stalwart_id='domain-id')
-        client = FakeLookupClient()
-        wildcard_senders.add_domain(domain, client)
-        lookup_client_cls.return_value = client
+        self._with_key('second.test')
+        lookup_client_cls.return_value = self.stalwart
 
         self.assertEqual(delete_user_data(self.user), [])
 
-        self.assertEqual(client.keys, {})
+        self.assertEqual(self.stalwart.keys, {})

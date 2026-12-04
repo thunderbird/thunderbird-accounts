@@ -112,7 +112,7 @@ def _base_email_address_to_stalwart_account(fn_name, username, emails):
     fn(username, emails)
 
     for domain in Domain.objects.filter(name__in=added, user__username=username):
-        wildcard_senders.add_domain(domain, stalwart, primary_email=username)
+        wildcard_senders.add_domain(domain, stalwart)
 
     # Update our main account
     try:

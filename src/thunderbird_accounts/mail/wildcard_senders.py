@@ -4,6 +4,9 @@ Stalwart's MtaStageAuth ``mustMatchSender`` expression skips the envelope sender
 ``<authenticated account>|<sender domain>`` and the sender is not an existing address, so an account can send
 from any address on a domain whose catch-all delivers to it. A key that outlives its catch-all would keep that
 right, so removals raise instead of being skipped.
+
+Keys are built from Stalwart's own Domain objects, read by their Stalwart id: ``catchAllAddress`` and ``name``
+are stored in the form the expression compares against.
 """
 
 import logging
@@ -12,7 +15,8 @@ from django.conf import settings
 
 from thunderbird_accounts.authentication.models import User
 from thunderbird_accounts.mail.clients import MailClient
-from thunderbird_accounts.mail.models import Domain, Email
+from thunderbird_accounts.mail.models import Domain
+from thunderbird_accounts.mail.types import stalwart
 
 # Stalwart rejects a MemoryLookupKey key longer than this.
 MAX_KEY_LENGTH = 255
@@ -23,164 +27,126 @@ def is_enabled() -> bool:
     return settings.STALWART_ADMIN_API_USE_JMAP
 
 
-def catch_all_address(domain_name: str) -> str:
-    """The alias address that stands for a catch-all on ``domain_name``."""
-    return f'@{domain_name}'.lower()
-
-
 def is_catch_all_address(address: str) -> bool:
     return address.startswith('@')
 
 
-def build_key(primary_email: str, domain_name: str) -> str | None:
-    """Stalwart compares against the lowercased account name and envelope sender domain. Returns None for a
-    key Stalwart would not store."""
-    key = f'{primary_email}|{domain_name}'.lower()
+def build_key(catch_all_address: str, domain_name: str) -> str | None:
+    """Returns None for a key Stalwart would not store."""
+    key = f'{catch_all_address}|{domain_name}'.lower()
     if len(key) > MAX_KEY_LENGTH:
         logging.warning(f'[wildcard_senders] Key for {domain_name} is over {MAX_KEY_LENGTH} characters, skipping.')
         return None
     return key
 
 
-def has_catch_all(domain: Domain) -> bool:
-    return Email.objects.filter(
-        address__iexact=catch_all_address(domain.name),
-        type=Email.EmailType.ALIAS,
-        account__user=domain.user,
-    ).exists()
-
-
-def expected_key(domain: Domain, primary_email: str | None = None) -> str | None:
-    """The key ``domain`` should have, or None when its owner has no catch-all on it."""
-    primary_email = primary_email or domain.user.stalwart_primary_email
-    if not primary_email or not has_catch_all(domain):
+def key_for(stalwart_domain: stalwart.Domain) -> str | None:
+    """The key a Stalwart domain should have, or None when it has no catch-all."""
+    if not stalwart_domain.catch_all_address:
         return None
-    return build_key(primary_email, domain.name)
+    return build_key(stalwart_domain.catch_all_address, stalwart_domain.name)
 
 
-def _apply(client, domain: Domain, key: str | None) -> bool:
-    """Move ``domain`` to ``key`` in Stalwart and record it. Returns whether Stalwart was changed."""
-    if domain.wildcard_sender_key == key:
-        return False
-
-    fields = ['wildcard_sender_key', 'wildcard_sender_stalwart_id']
-    if domain.wildcard_sender_stalwart_id:
-        client.delete_lookup_key(domain.wildcard_sender_stalwart_id)
-        domain.wildcard_sender_key = None
-        domain.wildcard_sender_stalwart_id = None
-        domain.save(update_fields=fields)
-
-    if key:
-        domain.wildcard_sender_stalwart_id = client.create_lookup_key(settings.STALWART_WILDCARD_SENDERS_NAMESPACE, key)
-        domain.wildcard_sender_key = key
-        domain.save(update_fields=fields)
-
-    return True
+def _current_key(client, domain: Domain) -> str | None:
+    """The key for ``domain`` as Stalwart has it now. None when it is not in Stalwart or has no catch-all."""
+    if not domain.stalwart_id:
+        return None
+    stalwart_domains = client.get_domains_by_id([domain.stalwart_id])
+    return key_for(stalwart_domains[0]) if stalwart_domains else None
 
 
-def add_domain(domain: Domain, client=None, primary_email: str | None = None) -> bool:
-    """Record that a catch-all on ``domain`` now delivers to its owner. Returns whether Stalwart was changed."""
+def add_domain(domain: Domain, client=None) -> bool:
+    """Create the key for ``domain`` once its catch-all is set in Stalwart. Returns whether there was one to
+    create."""
     if not is_enabled():
         return False
 
-    primary_email = primary_email or domain.user.stalwart_primary_email
-    key = build_key(primary_email, domain.name) if primary_email else None
+    client = client or MailClient()
+    key = _current_key(client, domain)
     if not key:
         return False
 
+    client.create_lookup_key(settings.STALWART_WILDCARD_SENDERS_NAMESPACE, key)
+    client.reload_lookup_stores()
+    return True
+
+
+def remove_domain(domain: Domain, client=None) -> bool:
+    """Remove the key for ``domain`` ahead of its catch-all, or the domain itself, being removed from Stalwart.
+    Returns whether there was one to remove."""
+    if not is_enabled():
+        return False
+
     client = client or MailClient()
-    changed = _apply(client, domain, key)
-    if changed:
-        client.reload_lookup_stores()
-    return changed
+    key = _current_key(client, domain)
+    if not key:
+        return False
+
+    client.remove_lookup_key(settings.STALWART_WILDCARD_SENDERS_NAMESPACE, key)
+    client.reload_lookup_stores()
+    return True
 
 
-def sync_user_domains(user: User, client=None, primary_email: str | None = None) -> int:
-    """Sync every domain ``user`` owns, for example after their primary address changes. ``primary_email``
-    overrides the stored primary address. Returns how many domains changed."""
+def move_user_catch_alls(user: User, old_primary_email: str, new_primary_email: str, client=None) -> int:
+    """Point the catch-alls delivering to ``old_primary_email`` at ``new_primary_email``, with their keys.
+    Stalwart stores a catch-all as an address, so it does not follow an account that is renamed. Returns how
+    many catch-alls moved."""
     if not is_enabled():
         return 0
 
     client = client or MailClient()
-    changed = sum(_apply(client, domain, expected_key(domain, primary_email)) for domain in user.domains.all())
-    if changed:
+    domain_ids = [domain.stalwart_id for domain in user.domains.all() if domain.stalwart_id]
+    namespace = settings.STALWART_WILDCARD_SENDERS_NAMESPACE
+    moved = 0
+    for stalwart_domain in client.get_domains_by_id(domain_ids):
+        if (stalwart_domain.catch_all_address or '').lower() != old_primary_email.lower():
+            continue
+
+        old_key = key_for(stalwart_domain)
+        if old_key:
+            client.remove_lookup_key(namespace, old_key)
+        client.update_domain(stalwart_domain.name, stalwart.DomainUpdate(catch_all_address=new_primary_email))
+        new_key = build_key(new_primary_email, stalwart_domain.name)
+        if new_key:
+            client.create_lookup_key(namespace, new_key)
+        moved += 1
+
+    if moved:
         client.reload_lookup_stores()
-    return changed
+    return moved
 
 
-def remove_domain(domain: Domain, client=None) -> bool:
-    """Remove ``domain``'s key ahead of its catch-all, or the domain itself, being removed."""
-    if not is_enabled():
-        return False
-
-    client = client or MailClient()
-    changed = _apply(client, domain, None)
-    if changed:
-        client.reload_lookup_stores()
-    return changed
-
-
-def _expected_domains() -> dict[str, Domain]:
-    """Every key that should exist, mapped to its domain. Reads the catch-all rows, not every domain, so the
-    cost follows the number of catch-alls."""
-    catch_alls = list(
-        Email.objects.filter(type=Email.EmailType.ALIAS, address__startswith='@', account__user__isnull=False)
-        .values_list('address', 'account_id', 'account__user_id')
-        .iterator()
+def _expected_keys(client) -> set[str]:
+    """Every key that should exist, from the catch-alls on the custom domains Stalwart holds."""
+    domain_ids = list(
+        Domain.objects.exclude(stalwart_id__isnull=True).exclude(stalwart_id='').values_list('stalwart_id', flat=True)
     )
-    primary_emails = dict(
-        Email.objects.filter(
-            type=Email.EmailType.PRIMARY, account_id__in={account_id for _, account_id, _ in catch_alls}
-        ).values_list('account_id', 'address')
-    )
-    domains = {
-        (domain.name.lower(), domain.user_id): domain
-        for domain in Domain.objects.filter(name__in={address[1:].lower() for address, _, _ in catch_alls})
-    }
-
-    expected = {}
-    for address, account_id, user_id in catch_alls:
-        domain = domains.get((address[1:].lower(), user_id))
-        primary_email = primary_emails.get(account_id)
-        key = build_key(primary_email, domain.name) if domain and primary_email else None
-        if key:
-            expected[key] = domain
-    return expected
+    keys = (key_for(stalwart_domain) for stalwart_domain in client.get_domains_by_id(domain_ids))
+    return {key for key in keys if key}
 
 
 def reconcile(client=None, dry_run: bool = False) -> dict[str, list[str]]:
-    """Make the whole lookup namespace match the catch-alls on custom domains: add missing keys, re-link keys whose
-    id was lost, and remove keys no catch-all accounts for. Returns the keys ``created`` and ``removed``."""
+    """Make the whole lookup namespace match the catch-alls on custom domains: add missing keys and remove keys
+    no catch-all accounts for. Returns the keys ``created`` and ``removed``."""
     client = client or MailClient()
     namespace = settings.STALWART_WILDCARD_SENDERS_NAMESPACE
     existing = client.list_lookup_keys(namespace)
-    expected = _expected_domains()
+    expected = _expected_keys(client)
 
-    created = sorted(key for key in expected if key not in existing)
-    removed = sorted(key for key in existing if key not in expected)
+    created = sorted(expected - existing.keys())
+    removed = sorted(existing.keys() - expected)
     if created or removed:
         # A catch-all can change between the two reads above, so drift is only acted on if a second read agrees.
-        confirmed = _expected_domains()
+        confirmed = _expected_keys(client)
         created = [key for key in created if key in confirmed]
         removed = [key for key in removed if key not in confirmed]
-        expected = {key: domain for key, domain in expected.items() if key in confirmed}
 
-    if dry_run:
+    if dry_run or not (created or removed):
         return {'created': created, 'removed': removed}
 
-    fields = ['wildcard_sender_key', 'wildcard_sender_stalwart_id']
-    for key, domain in expected.items():
-        pkid = existing.get(key) or client.create_lookup_key(namespace, key)
-        if (domain.wildcard_sender_key, domain.wildcard_sender_stalwart_id) != (key, pkid):
-            domain.wildcard_sender_key = key
-            domain.wildcard_sender_stalwart_id = pkid
-            domain.save(update_fields=fields)
-
+    for key in created:
+        client.create_lookup_key(namespace, key)
     client.delete_lookup_key([existing[key] for key in removed])
-    Domain.objects.filter(wildcard_sender_stalwart_id__in=[existing[key] for key in removed]).update(
-        wildcard_sender_key=None, wildcard_sender_stalwart_id=None
-    )
-    if created or removed:
-        client.reload_lookup_stores()
+    client.reload_lookup_stores()
 
     return {'created': created, 'removed': removed}

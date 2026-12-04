@@ -213,9 +213,8 @@ class CustomUserChangeForm(CustomUserFormBase):
                         old_username, primary_email_address=new_primary_email_address, full_name=new_full_name
                     )
                     if new_primary_email_address:
-                        # Wildcard sender keys carry the account name.
-                        wildcard_senders.sync_user_domains(
-                            self.instance, stalwart, primary_email=new_primary_email_address
+                        wildcard_senders.move_user_catch_alls(
+                            self.instance, old_username, new_primary_email_address, stalwart
                         )
 
         except (User.DoesNotExist, ValueError, RuntimeError) as ex:

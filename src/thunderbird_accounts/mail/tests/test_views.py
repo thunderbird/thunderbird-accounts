@@ -1296,6 +1296,7 @@ class RemoveCustomDomainTestCase(TestCase):
         self.domain.status = Domain.DomainStatus.FAILED
         self.domain.save()
         mock_instance = Mock()
+        mock_instance.get_domains_by_id.return_value = []
         mock_instance.delete_domain.side_effect = DomainNotFoundError(self.domain.name)
         mock_mail_client_cls.return_value = mock_instance
 

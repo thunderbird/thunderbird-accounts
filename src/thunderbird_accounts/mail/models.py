@@ -149,18 +149,6 @@ class Domain(BaseStalwartObject):
     last_verification_attempt = models.DateTimeField(
         null=True, blank=True, help_text=_('Date and time of the last verification attempt')
     )
-    wildcard_sender_key = models.TextField(
-        null=True,
-        blank=True,
-        editable=False,
-        help_text=_("Key in Stalwart's wildcard senders lookup, present while a catch-all is set on this domain."),
-    )
-    wildcard_sender_stalwart_id = models.CharField(
-        null=True,
-        blank=True,
-        editable=False,
-        help_text=_('The Stalwart ID of the wildcard senders lookup key.'),
-    )
 
     def __str__(self):
         return f'{self.name} - {self.status.capitalize()}'

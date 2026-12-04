@@ -465,7 +465,8 @@ STALWART_JMAP_API_IGNORE_API_URL: bool = os.getenv('STALWART_JMAP_API_IGNORE_API
 STALWART_ALIAS_UPDATE_LOCK_TIMEOUT = 30
 # Stalwart lookup namespace read by the MtaStageAuth mustMatchSender expression (thundermail-deploy).
 STALWART_WILDCARD_SENDERS_NAMESPACE = os.getenv('STALWART_WILDCARD_SENDERS_NAMESPACE', 'wildcard-senders')
-STALWART_LOOKUP_KEY_PAGE_SIZE = 100
+# Objects per request when reading many registry objects (lookup keys, domains) from Stalwart.
+STALWART_REGISTRY_PAGE_SIZE = 100
 STALWART_ALIAS_UPDATE_LOCK_BLOCKING_TIMEOUT = 30
 
 # Services whose access is updated during activation/deactivation of user or subscription; run in this order.
