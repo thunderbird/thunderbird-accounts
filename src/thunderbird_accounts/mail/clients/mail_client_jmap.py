@@ -1289,6 +1289,7 @@ class MailClientAdminJMAP(MailClientInterface, BaseJMAP):
                                 'filter': {'namespace': namespace},
                                 'limit': settings.STALWART_REGISTRY_PAGE_SIZE,
                                 'position': position,
+                                'sort': [{'property': 'id', 'isAscending': True}],
                                 'calculateTotal': False,
                             },
                             method_call_id='0',
