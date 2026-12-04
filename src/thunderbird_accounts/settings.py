@@ -16,6 +16,7 @@ from pathlib import Path
 from importlib.metadata import version
 
 from celery.schedules import crontab
+from kombu import Exchange, Queue
 from dotenv import load_dotenv
 import sentry_sdk
 from sentry_sdk.types import Event, Hint
@@ -591,6 +592,42 @@ CELERY_DATABASE_TASK_RETRY_BACKOFF_MAX = int(os.getenv('CELERY_DATABASE_TASK_RET
 CELERY_PATIENT_TASK_RETRY_BACKOFF_MAX = int(os.getenv('CELERY_PATIENT_TASK_RETRY_BACKOFF_MAX', '3600'))
 CELERY_PATIENT_TASK_MAX_RETRIES = int(os.getenv('CELERY_PATIENT_TASK_MAX_RETRIES', '24'))
 
+CELERY_TASK_DEFAULT_QUEUE = 'celery'
+CELERY_CRITICAL_QUEUE = 'critical'
+CELERY_LOW_QUEUE = 'low'
+CELERY_TASK_ROUTING = os.getenv('CELERY_TASK_ROUTING', 'true').lower() == 'true'
+CELERY_CRITICAL_TASKS = (
+    'thunderbird_accounts.subscription.tasks.paddle_transaction_event',
+    'thunderbird_accounts.subscription.tasks.paddle_subscription_event',
+    'thunderbird_accounts.subscription.tasks.paddle_product_event',
+    'thunderbird_accounts.subscription.tasks.dev_only_paddle_fake_webhook',
+    'thunderbird_accounts.mail.tasks.create_stalwart_account',
+    'thunderbird_accounts.mail.tasks.grant_mail_access_role',
+    'thunderbird_accounts.celery.tasks.report_queue_depths',
+)
+CELERY_LOW_TASKS = (
+    'thunderbird_accounts.telemetry.tasks.process_stalwart_events',
+    'thunderbird_accounts.telemetry.tasks.poll_keycloak_events',
+)
+CELERY_TASK_ROUTES = (
+    {
+        **{task: {'queue': CELERY_CRITICAL_QUEUE} for task in CELERY_CRITICAL_TASKS},
+        **{task: {'queue': CELERY_LOW_QUEUE} for task in CELERY_LOW_TASKS},
+    }
+    if CELERY_TASK_ROUTING
+    else {}
+)
+# Exchange and routing key must match Celery's defaults or messages already on "celery" are stranded.
+CELERY_TASK_QUEUES = tuple(
+    Queue(name, Exchange(name), routing_key=name)
+    for name in (CELERY_TASK_DEFAULT_QUEUE, CELERY_CRITICAL_QUEUE, CELERY_LOW_QUEUE)
+)
+CELERY_WORKER_PREFETCH_MULTIPLIER = max(1, int(os.getenv('CELERY_WORKER_PREFETCH_MULTIPLIER', '1')))
+CELERY_WORKER_CONCURRENCY = (
+    int(os.getenv('CELERY_WORKER_CONCURRENCY')) if os.getenv('CELERY_WORKER_CONCURRENCY') else None
+)
+CELERY_QUEUE_DEPTH_REPORT_SECONDS = max(1, int(os.getenv('CELERY_QUEUE_DEPTH_REPORT_SECONDS', '60')))
+
 # Celery Beat — use redbeat for distributed locking across multiple workers.
 CELERY_BEAT_SCHEDULER = 'redbeat.RedBeatScheduler'
 # Scheduled tasks can be missed when the beat worker dies if this is set too long.
@@ -661,12 +698,18 @@ CELERY_BEAT_SCHEDULE = {
         'task': 'thunderbird_accounts.authentication.tasks.purge_stale_test_allow_list_entries',
         'schedule': crontab(),  # Every minute
     },
+    'report-queue-depths': {
+        'task': 'thunderbird_accounts.celery.tasks.report_queue_depths',
+        'schedule': CELERY_QUEUE_DEPTH_REPORT_SECONDS,
+        'options': {'expires': CELERY_QUEUE_DEPTH_REPORT_SECONDS},
+    },
 }
 
 if POSTHOG_API_KEY:
     CELERY_BEAT_SCHEDULE['poll-keycloak-events'] = {
         'task': 'thunderbird_accounts.telemetry.tasks.poll_keycloak_events',
         'schedule': KEYCLOAK_EVENT_POLL_INTERVAL_SECONDS,
+        'options': {'expires': KEYCLOAK_EVENT_POLL_INTERVAL_SECONDS},
     }
 
 # Some debug info for sentry

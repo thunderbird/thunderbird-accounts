@@ -13,7 +13,10 @@ fi
 
 # Run the app with the appropriate command
 if [[ "$TBA_CELERY" == "yes" ]]; then
-    CMD="uv run celery --app thunderbird_accounts worker --loglevel INFO --beat"
+    CMD="uv run celery --app thunderbird_accounts worker --loglevel INFO"
+    if [[ "$TBA_CELERY_BEAT" != "no" ]]; then
+        CMD="$CMD --beat"
+    fi
 elif [[ "$TBA_FLOWER" == "yes" ]]; then
     CMD="uv run celery --app thunderbird_accounts flower --loglevel INFO"
 else
