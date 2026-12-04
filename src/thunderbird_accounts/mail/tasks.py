@@ -530,6 +530,9 @@ def reconcile_wildcard_senders(self):
     if result['created']:
         logging.info(f'[reconcile_wildcard_senders] Created missing keys: {result["created"]}')
 
+    if result['failed']:
+        logging.error(f'[reconcile_wildcard_senders] Stalwart rejected keys: {result["failed"]}')
+
     return {**result, 'task_status': TaskReturnStatus.SUCCESS}
 
 

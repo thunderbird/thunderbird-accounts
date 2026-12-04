@@ -35,3 +35,5 @@ class Command(BaseCommand):
         self.stdout.write(
             f'{"dry run: " if dry_run else ""}{len(result["created"])} created, {len(result["removed"])} removed.'
         )
+        if result['failed']:
+            raise CommandError(f'Stalwart rejected {len(result["failed"])} key(s): {", ".join(result["failed"])}')
