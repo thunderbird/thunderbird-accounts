@@ -526,6 +526,17 @@ class MailClientAdminJMAP(MailClientInterface, BaseJMAP):
             sentry_sdk.capture_exception(ex)
             raise InvalidJMapResponseError(ex) from ex
 
+    def get_domains_by_id(self, domain_ids: list[str]) -> list[stalwart.Domain]:
+        """Return the Stalwart domains with the given ids. Ids that do not exist in Stalwart are skipped."""
+        domains = []
+        page_size = settings.STALWART_REGISTRY_PAGE_SIZE
+        for start in range(0, len(domain_ids), page_size):
+            try:
+                domains += self._get_domains_by_id(domain_ids[start : start + page_size])
+            except DomainNotFoundError:
+                continue
+        return domains
+
     def get_domain(self, domain: str) -> stalwart.Domain:
         """Retrieve a :any thunderbird_accounts.mail.types.stalwart.Domain:
         object from a given domain name.
@@ -1253,6 +1264,13 @@ class MailClientAdminJMAP(MailClientInterface, BaseJMAP):
             if error.get('type') != 'notFound':
                 raise self._handle_jmap_error(error, LookupKeySetError)
 
+    def remove_lookup_key(self, namespace: str, key: str) -> None:
+        """Remove ``key`` from the in-memory lookup set ``namespace``, whether or not it is there. Stalwart
+        cannot search lookup keys by key, but creating one that exists returns its id.
+
+        :raises LookupKeySetError: If Stalwart refuses."""
+        self.delete_lookup_key(self.create_lookup_key(namespace, key))
+
     def list_lookup_keys(self, namespace: str) -> dict[str, jmap.Id]:
         """Return every key in the in-memory lookup set ``namespace``, mapped to its Stalwart id."""
         self.preflight_check()
@@ -1269,7 +1287,7 @@ class MailClientAdminJMAP(MailClientInterface, BaseJMAP):
                             arguments={
                                 'accountId': self.account_id,
                                 'filter': {'namespace': namespace},
-                                'limit': settings.STALWART_LOOKUP_KEY_PAGE_SIZE,
+                                'limit': settings.STALWART_REGISTRY_PAGE_SIZE,
                                 'position': position,
                                 'calculateTotal': False,
                             },
@@ -1301,7 +1319,7 @@ class MailClientAdminJMAP(MailClientInterface, BaseJMAP):
                 if entry.get('namespace') == namespace:
                     keys[entry['key']] = entry['id']
 
-            if len(ids) < settings.STALWART_LOOKUP_KEY_PAGE_SIZE:
+            if len(ids) < settings.STALWART_REGISTRY_PAGE_SIZE:
                 return keys
             position += len(ids)
 

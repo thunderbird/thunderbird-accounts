@@ -1402,7 +1402,34 @@ class TestLookupKeys(SimpleTestCase):
 
         self.assertEqual(requests_seen, [])
 
-    @override_settings(STALWART_LOOKUP_KEY_PAGE_SIZE=2)
+    @patch('thunderbird_accounts.mail.clients.mail_client_jmap.uuid.uuid4', return_value='temp')
+    def test_remove_finds_the_id_of_an_existing_key_and_destroys_it(self, _uuid4: MagicMock):
+        error = {'type': 'primaryKeyViolation', 'objectId': {'object': 'MemoryLookupKey', 'id': 'existing-id'}}
+        client, requests_seen = self.build_client(
+            [['x:MemoryLookupKey/set', {'notCreated': {'temp': error}}]],
+            [['x:MemoryLookupKey/set', {'destroyed': ['existing-id']}]],
+        )
+
+        client.remove_lookup_key('wildcard-senders', 'jane@example.org|custom.test')
+
+        self.assertEqual(requests_seen[1].method_calls[0].arguments['destroy'], ['existing-id'])
+
+    @override_settings(STALWART_REGISTRY_PAGE_SIZE=2)
+    def test_get_domains_by_id_pages_and_skips_missing_ids(self):
+        client = build_admin_client()
+        pages = []
+
+        def get_page(domain_ids):
+            pages.append(domain_ids)
+            if domain_ids == ['c']:
+                raise DomainNotFoundError('c')
+            return [f'domain-{domain_id}' for domain_id in domain_ids]
+
+        with patch.object(client, '_get_domains_by_id', side_effect=get_page):
+            self.assertEqual(client.get_domains_by_id(['a', 'b', 'c']), ['domain-a', 'domain-b'])
+        self.assertEqual(pages, [['a', 'b'], ['c']])
+
+    @override_settings(STALWART_REGISTRY_PAGE_SIZE=2)
     def test_list_pages_through_the_namespace_and_skips_other_namespaces(self):
         def entry(pkid, key, namespace='wildcard-senders'):
             return {'id': pkid, 'namespace': namespace, 'key': key, 'isGlobPattern': False}
