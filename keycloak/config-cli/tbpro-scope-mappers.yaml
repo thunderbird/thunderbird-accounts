@@ -111,10 +111,12 @@ clientScopes:
           introspection.token.claim: "true"
           userinfo.token.claim: "true"
 
-# Clients that must carry the tbpro claims. Realm defaults only apply to clients created
-# afterwards, so the scope is pinned here. Full default-scope list per client (see header).
+# Clients that must carry the tbpro claims. Keycloak builds introspection claims from the
+# client a token was issued to, and Send's tokens are issued to `desktop`. Realm defaults
+# only apply to clients created afterwards, so the scope is pinned here. Full default-scope
+# list per client (see header).
 clients:
-  - clientId: thunderbird-send-backend
+  - clientId: desktop
     defaultClientScopes:
       - web-origins
       - acr
