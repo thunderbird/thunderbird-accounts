@@ -153,6 +153,38 @@ class WildcardSenderKeyTests(TestCase):
         self.assertFalse(wildcard_senders.add_domain(missing, self.stalwart))
         self.assertEqual(self.stalwart.keys, {})
 
+    def test_catch_all_on_an_unverified_domain_gets_no_key(self):
+        for status in (Domain.DomainStatus.PENDING, Domain.DomainStatus.FAILED):
+            domain = create_domain(self.stalwart, self.user, f'{status}.test')
+            domain.status = status
+            domain.save()
+
+            self.assertFalse(wildcard_senders.add_domain(domain, self.stalwart))
+
+        self.assertEqual(self.stalwart.keys, {})
+        self.assertEqual(self.stalwart.reloads, 0)
+
+    def test_key_of_a_domain_that_is_no_longer_verified_can_still_be_removed(self):
+        domain = create_domain(self.stalwart, self.user, 'custom.test')
+        wildcard_senders.add_domain(domain, self.stalwart)
+        domain.status = Domain.DomainStatus.FAILED
+        domain.save()
+
+        self.assertTrue(wildcard_senders.remove_domain(domain, self.stalwart))
+        self.assertEqual(self.stalwart.keys, {})
+
+    def test_renamed_account_gets_no_key_for_an_unverified_domain(self):
+        domain = create_domain(self.stalwart, self.user, 'custom.test')
+        wildcard_senders.add_domain(domain, self.stalwart)
+        domain.status = Domain.DomainStatus.FAILED
+        domain.save()
+
+        wildcard_senders.move_user_catch_alls(self.user, self.primary, 'new@example.org', self.stalwart)
+
+        # The catch-all still follows the account; the right to send does not.
+        self.assertEqual(self.stalwart.domains[domain.stalwart_id].catch_all_address, 'new@example.org')
+        self.assertEqual(self.stalwart.keys, {})
+
     def test_key_longer_than_stalwart_stores_is_skipped(self):
         domain = create_domain(self.stalwart, self.user, 'custom.test')
         self.stalwart.domains[domain.stalwart_id].catch_all_address = f'{"a" * 250}@example.org'
@@ -233,6 +265,19 @@ class WildcardSenderReconcileTests(TestCase):
         self.assertEqual(result['removed'], ['gone@example.org|removed.test'])
         self.assertEqual(set(self.stalwart.keys), {f'{self.primary}|missing.test', f'{self.primary}|present.test'})
         self.assertEqual(self.stalwart.reloads, 1)
+
+    def test_unverified_domains_get_no_key_and_lose_one_they_had(self):
+        pending = create_domain(self.stalwart, self.user, 'pending.test')
+        failed = create_domain(self.stalwart, self.user, 'failed.test')
+        Domain.objects.filter(pk=pending.pk).update(status=Domain.DomainStatus.PENDING)
+        Domain.objects.filter(pk=failed.pk).update(status=Domain.DomainStatus.FAILED)
+        create_domain(self.stalwart, self.user, 'verified.test')
+        self.stalwart.keys = {f'{self.primary}|failed.test': 'had-one'}
+
+        result = wildcard_senders.reconcile(self.stalwart)
+
+        self.assertEqual(result['removed'], [f'{self.primary}|failed.test'])
+        self.assertEqual(set(self.stalwart.keys), {f'{self.primary}|verified.test'})
 
     def test_stalwart_decides_which_catch_alls_exist(self):
         # A local catch-all row that Stalwart does not have, and a Stalwart catch-all without a local row.
