@@ -1,19 +1,19 @@
-# Thunderbird Pro Services Terms of Service
+# Thundermail Services Terms of Service
 
-Thank you for using Thunderbird Pro Services\! These Terms of Service are a legal agreement between you and MZLA Technologies Corporation (“MZLA”) governing your use of our Services. By creating an account or using the Services, you agree to be bound by these Terms.
+Thank you for using Thundermail Services\! These Terms of Service are a legal agreement between you and Thunderbird Technologies Corporation (“Thunderbird”) governing your use of our Services. By creating an account or using the Services, you agree to be bound by these Terms.
 
 Effective date: September 14, 2026
 
 ## 1\. Definitions
 
-1. An "Account" represents your legal relationship with MZLA and your authorization to log in to and use our Services. Your Account also serves as your identity on the Services.   
-2. The “Agreement” refers, collectively, to all the terms, conditions, notices contained or referenced in this document (the “Terms of Service” or the "Terms") and all other operating rules, policies (including the [Thunderbird Pro Privacy Statement](https://tb.pro/privacy)) and procedures that we may publish from time to time on the Website.  
+1. An "Account" represents your legal relationship with Thunderbird and your authorization to log in to and use our Services. Your Account also serves as your identity on the Services.   
+2. The “Agreement” refers, collectively, to all the terms, conditions, notices contained or referenced in this document (the “Terms of Service” or the "Terms") and all other operating rules, policies (including the [Thundermail Privacy Statement](https://tb.pro/privacy)) and procedures that we may publish from time to time on the Website.  
 3. "Beta Previews" mean software, services, or features identified as alpha, beta, preview, early access, or evaluation, or words or phrases with similar meanings.  
 4. “Content” refers to content featured or displayed through the Services, including without limitation code, text, data, articles, images, photographs, graphics, software, applications, packages, designs, features, and other materials that are available through the Services. "Content" also includes the Services. “User-Generated Content” is Content, written or otherwise, created or uploaded by our Users. "Your Content" is Content that you create or own.  
-5. “MZLA,” “We,” and “Us” refer to MZLA Technologies Corporation, as well as our affiliates Mozilla Foundation and Mozilla Corporation, and our directors, subsidiaries, contractors, licensors, officers, agents, and employees.  
-6. The “Services” refers to the online services provided by MZLA, including Thundermail, Send, Appointment, any Beta Previews.  
+5. “Thunderbird,” “We,” and “Us” refer to Thunderbird Technologies Corporation, as well as our affiliates Mozilla Foundation and Mozilla Corporation, and our directors, subsidiaries, contractors, licensors, officers, agents, and employees.  
+6. The “Services” refers to the online services provided by Thunderbird, including Thundermail, Send, Appointment, any Beta Previews.  
 7. “The User,” “You,” and “Your” refer to the individual person, company, or organization that has visited or is using the Website or Service; that accesses or uses any part of the Account; or that directs the use of the Account in the performance of its functions. A User must be at least 13 years of age.  
-8. The “Website” refers to the Thunderbird website located at thunderbird.net and tb.pro, and all content, services, and products provided by MZLA at or through the Website. It also refers to any other MZLA-owned domains and subdomains. Occasionally, websites owned by MZLA may provide different or additional terms of service. If those additional terms conflict with this Agreement, the more specific terms apply to the relevant page or service.
+8. The “Website” refers to the Thunderbird website located at thunderbird.net and tb.pro, and all content, services, and products provided by Thunderbird at or through the Website. It also refers to any other Thunderbird-owned domains and subdomains. Occasionally, websites owned by Thunderbird may provide different or additional terms of service. If those additional terms conflict with this Agreement, the more specific terms apply to the relevant page or service.
 
 ## 2\. Account Terms
 
@@ -27,19 +27,19 @@ You must provide a valid email address in order to complete the Account registra
 
 ### c. Account Requirements
 
-The following rules apply to Accounts on Thunderbird Pro Services:
+The following rules apply to Accounts on Thundermail Services:
 
 * You must be a human to create an Account. Accounts registered by "bots" or other automated methods are not permitted.  
 * You must be at least 13 years old to create an Account, due to limitations of US law. If we learn of any User under the age of 13, we will terminate that User’s Account immediately. If you are a resident of a country outside the United States, your country’s minimum age may be older; in such a case, you are responsible for complying with your country’s laws.  
-* You may not use the Services in violation of export control or sanctions laws of the United States or any other applicable jurisdiction. You may not use the Services if you are or are working on behalf of a [Specially Designated National (SDN)](https://www.treasury.gov/resource-center/sanctions/SDN-List/Pages/default.aspx) or a person subject to similar blocking or denied party prohibitions administered by a U.S. government agency. MZLA may allow persons in certain sanctioned countries or territories to access certain Services pursuant to U.S. government authorizations.
+* You may not use the Services in violation of export control or sanctions laws of the United States or any other applicable jurisdiction. You may not use the Services if you are or are working on behalf of a [Specially Designated National (SDN)](https://www.treasury.gov/resource-center/sanctions/SDN-List/Pages/default.aspx) or a person subject to similar blocking or denied party prohibitions administered by a U.S. government agency. Thunderbird may allow persons in certain sanctioned countries or territories to access certain Services pursuant to U.S. government authorizations.
 
 ### d. Account Security
 
 You are responsible for keeping your Account secure while you use our Service. We offer tools such as two-factor authentication to help you maintain your Account's security, but the content of your Account and its security are up to you. In addition:
 
 * You are responsible for all content posted and activity that occurs under your Account (even when content is posted by others who gain access to your Account).  
-* You are responsible for maintaining the security of your Account and password. MZLA will not be liable for any loss or damage from your failure to comply with this security obligation.  
-* You will promptly notify MZLA by contacting us at [legalnotices@thunderbird.net](mailto:legalnotices@thunderbird.net) if you become aware of any unauthorized use of, or access to, our Services through your Account, including any unauthorized use of your password or Account.
+* You are responsible for maintaining the security of your Account and password. Thunderbird will not be liable for any loss or damage from your failure to comply with this security obligation.  
+* You will promptly notify Thunderbird by contacting us at [legalnotices@thunderbird.net](mailto:legalnotices@thunderbird.net) if you become aware of any unauthorized use of, or access to, our Services through your Account, including any unauthorized use of your password or Account.
 
 ### e. Additional Terms
 
@@ -52,7 +52,7 @@ Your use of the Website and Services must not violate any applicable laws, inclu
 In order to ensure a high quality of service to all our users, we may at our discretion impose bandwidth or rate-limits on your use of the services. The following conduct is prohibited on the Services:
 
 * Illegal activities, including the promotion or solicitation of illegal acts.  
-* Malicious activity or content, such as the transmission of viruses, malware, or any other malicious or destructive code, or activity intended to harm or disrupt the hardware, networks, or infrastructure of MZLA or any third parties.  
+* Malicious activity or content, such as the transmission of viruses, malware, or any other malicious or destructive code, or activity intended to harm or disrupt the hardware, networks, or infrastructure of Thunderbird or any third parties.  
 * Unauthorized Access, including accessing or attempting to access any non-public interface, system, or functionality of the Services, or testing the Services for vulnerabilities.  
 * Abuse, including threats of violence or harassment of a user through repeated unwanted contact.  
 * Automated use of the Services, including for bulk or high-volume delivery of email or files.  
@@ -70,7 +70,7 @@ In order to ensure a high quality of service to all our users, we may at our dis
 
 You may create or upload User-Generated Content while using the Services. You are solely responsible for the content of, and for any harm resulting from, any User-Generated Content that you post, upload, link to or otherwise make available via the Services, regardless of the form of that Content. We are not responsible for any public display or misuse of your User-Generated Content.
 
-### b. MZLA May Remove Content
+### b. Thunderbird May Remove Content
 
 We have the right to refuse or remove any User-Generated Content that, in our sole discretion, violates any laws or any of our terms or policies.
 
@@ -86,17 +86,17 @@ When you remove Your Content from our servers, we will continue to have a licens
 
 We need the legal right to do things like host Your Content and share it as directed by you, for example when you attach it to an email message or share it via Send. You grant us and our legal successors the right to store, distribute, archive, parse, and display Your Content, and make incidental copies, as necessary to provide the Services, including improving the Services over time. This license includes the right to do things like copy Your Content to our database and make backups; display it to you and other users you share it with; parse it into a search index or otherwise analyze it on our servers; and share it with other users at your direction.
 
-This license does not grant MZLA the right to sell Your Content. It also does not grant MZLA the right to otherwise distribute or use Your Content outside of our provision of the Service.
+This license does not grant Thunderbird the right to sell Your Content. It also does not grant Thunderbird the right to otherwise distribute or use Your Content outside of our provision of the Service.
 
 ### e. Moral Rights
 
 You retain all moral rights to Your Content that you upload, share, or submit to any part of the Services, including the rights of integrity and attribution. However, you waive these rights and agree not to assert them against us, to enable us to reasonably exercise the rights granted in Section 4(d), but not otherwise.
 
-To the extent this agreement is not enforceable by applicable law, you grant MZLA the rights we need to use Your Content without attribution and to make reasonable adaptations of Your Content as necessary to render the Website and provide the Services.
+To the extent this agreement is not enforceable by applicable law, you grant Thunderbird the rights we need to use Your Content without attribution and to make reasonable adaptations of Your Content as necessary to render the Website and provide the Services.
 
 ### f. Feedback
 
-We’re always trying to improve our products and Services, and your feedback will help us do that. If you choose to give us any ideas, know-how, algorithms, suggestions, enhancement requests, recommendations or any other feedback for our products or Services (collectively, “Feedback”), you acknowledge and agree that MZLA will have a royalty-free, fully paid-up, worldwide, transferable, sub-licensable, irrevocable and perpetual license to implement, use, modify, commercially exploit and/or incorporate the Feedback into our products, services, and documentation. If you provide code contributions as part of your Feedback, you agree to license the code under the Mozilla Public License 2.0.
+We’re always trying to improve our products and Services, and your feedback will help us do that. If you choose to give us any ideas, know-how, algorithms, suggestions, enhancement requests, recommendations or any other feedback for our products or Services (collectively, “Feedback”), you acknowledge and agree that Thunderbird will have a royalty-free, fully paid-up, worldwide, transferable, sub-licensable, irrevocable and perpetual license to implement, use, modify, commercially exploit and/or incorporate the Feedback into our products, services, and documentation. If you provide code contributions as part of your Feedback, you agree to license the code under the Mozilla Public License 2.0.
 
 You represent that your feedback is your original creation. If your feedback includes any third-party materials, you agree to include complete details of any third-party license or other restriction (including, but not limited to, related patents and trademarks) of which you are personally aware and which are associated with any part of your feedback.
 
@@ -110,7 +110,7 @@ We will terminate the Accounts of Users who repeatedly use the Services to infri
 
 ### a. Our Rights to Our Content
 
-MZLA and our licensors, vendors, agents, and/or our content providers retain ownership of all intellectual property rights of any kind related to the Website and Services (with the exception of any User Content hosted on the Services). We reserve all rights that are not expressly granted to you under this Agreement or by law.
+Thunderbird and our licensors, vendors, agents, and/or our content providers retain ownership of all intellectual property rights of any kind related to the Website and Services (with the exception of any User Content hosted on the Services). We reserve all rights that are not expressly granted to you under this Agreement or by law.
 
 ### b. Thunderbird Trademarks and Logos
 
@@ -140,7 +140,7 @@ By agreeing to these Terms, you are giving us permission to direct our payment p
 
 ### d. Responsibility for Payment
 
-You are responsible for all fees, including taxes, associated with your use of the Service. By using the Service, you agree to pay MZLA any charge incurred in connection with your use of the Service. If you dispute the matter, [contact support](https://support.tb.pro). You are responsible for providing us with a valid means of payment for paid Accounts.
+You are responsible for all fees, including taxes, associated with your use of the Service. By using the Service, you agree to pay Thunderbird any charge incurred in connection with your use of the Service. If you dispute the matter, [contact support](https://support.tb.pro). You are responsible for providing us with a valid means of payment for paid Accounts.
 
 ## 9\. Cancellation and Termination
 
@@ -154,33 +154,33 @@ We will retain and use your information as necessary to comply with our legal ob
 
 ### c. Our Right to Terminate
 
-MZLA has the right to suspend or terminate your access to all or any part of the Website or Services at any time, with or without notice, effective immediately, if we determine in our sole discretion that (1) you have violated these Terms, any other MZLA policy, or applicable law, or (2) that your continued use of the Services poses a risk to MZLA or its users. MZLA reserves the right to refuse service to anyone for any reason at any time.
+Thunderbird has the right to suspend or terminate your access to all or any part of the Website or Services at any time, with or without notice, effective immediately, if we determine in our sole discretion that (1) you have violated these Terms, any other Thunderbird policy, or applicable law, or (2) that your continued use of the Services poses a risk to Thunderbird or its users. Thunderbird reserves the right to refuse service to anyone for any reason at any time.
 
 ### d. Survival
 
 All provisions of this Agreement which, by their nature, should survive termination *will* survive termination — including, without limitation: ownership provisions, warranty disclaimers, indemnity, and limitations of liability.
 
-## 10\. Communications with MZLA
+## 10\. Communications with Thunderbird
 
 ### a. Electronic Communication Required
 
 For purposes of communicating with you about your Account, you (1) consent to receive communications from us in an electronic form via the email address you have submitted or via the Service; and (2) agree that all Terms of Service, agreements, notices, disclosures, and other communications that we provide to you electronically satisfy any legal requirement that those communications would satisfy if they were on paper. This section does not affect your non-waivable rights.
 
-### b. Legal Notice to MZLA Must Be in Writing
+### b. Legal Notice to Thunderbird Must Be in Writing
 
-Communications made through email or MZLA’s support messaging system will not constitute legal notice to MZLA or any of its officers, employees, agents or representatives in any situation where notice to MZLA is required by contract or any law or regulation. Legal notice to MZLA must be in writing to legalnotices@thunderbird.net.
+Communications made through email or Thunderbird’s support messaging system will not constitute legal notice to Thunderbird or any of its officers, employees, agents or representatives in any situation where notice to Thunderbird is required by contract or any law or regulation. Legal notice to Thunderbird must be in writing to legalnotices@thunderbird.net.
 
 ### c. Contacting Support
 
 You can request support by submitting a request at [https://support.tb.pro](https://support.tb.pro).
 
-MZLA only offers support via email, in-Service communications, and electronic messages. We do not offer telephone support.
+Thunderbird only offers support via email, in-Service communications, and electronic messages. We do not offer telephone support.
 
 ## 11\. Disclaimer of Warranties
 
-We are committed to providing an excellent product and work hard to resolve technical issues when we learn about them. However, we provide no guarantees regarding the Website or Services. MZLA provides the Website and the Services “as is” and “as available,” without warranty of any kind. Without limiting this, we expressly disclaim all warranties, whether express, implied or statutory, regarding the Website and the Services including without limitation any warranty of merchantability, fitness for a particular purpose, title, security, accuracy and non-infringement.
+We are committed to providing an excellent product and work hard to resolve technical issues when we learn about them. However, we provide no guarantees regarding the Website or Services. Thunderbird provides the Website and the Services “as is” and “as available,” without warranty of any kind. Without limiting this, we expressly disclaim all warranties, whether express, implied or statutory, regarding the Website and the Services including without limitation any warranty of merchantability, fitness for a particular purpose, title, security, accuracy and non-infringement.
 
-MZLA does not warrant that the Services will meet your requirements; that the Services will be uninterrupted, timely, secure, or error-free; that the information provided through the Services is accurate, reliable or correct; that any defects or errors will be corrected; that the Services will be available at any particular time or location; or that the Services are free of viruses or other harmful components. You assume full responsibility and risk of loss resulting from your downloading and/or use of files, information, content or other material obtained from the Services.
+Thunderbird does not warrant that the Services will meet your requirements; that the Services will be uninterrupted, timely, secure, or error-free; that the information provided through the Services is accurate, reliable or correct; that any defects or errors will be corrected; that the Services will be available at any particular time or location; or that the Services are free of viruses or other harmful components. You assume full responsibility and risk of loss resulting from your downloading and/or use of files, information, content or other material obtained from the Services.
 
 ## 12\. Limitation of Liability
 
@@ -199,9 +199,9 @@ Our liability is limited whether or not we have been informed of the possibility
 
 ## 13\. Release and Indemnification
 
-If you have a dispute with any third party regarding your (or their) use of the Services, you agree to release MZLA from any and all claims, demands and damages (actual and consequential) of every kind and nature, known and unknown, arising out of or in any way connected with such disputes.
+If you have a dispute with any third party regarding your (or their) use of the Services, you agree to release Thunderbird from any and all claims, demands and damages (actual and consequential) of every kind and nature, known and unknown, arising out of or in any way connected with such disputes.
 
-You agree to indemnify us, defend us, and hold us harmless from and against any and all claims, liabilities, and expenses, including attorneys’ fees, arising out of your use of the Website and the Services, including but not limited to your violation of this Agreement, provided that MZLA (1) promptly gives you written notice of the claim, demand, suit or proceeding; (2) gives you sole control of the defense and settlement of the claim, demand, suit or proceeding (provided that you may not settle any claim, demand, suit or proceeding unless the settlement unconditionally releases MZLA of all liability); and (3) provides to you all reasonable assistance, at your expense.
+You agree to indemnify us, defend us, and hold us harmless from and against any and all claims, liabilities, and expenses, including attorneys’ fees, arising out of your use of the Website and the Services, including but not limited to your violation of this Agreement, provided that Thunderbird (1) promptly gives you written notice of the claim, demand, suit or proceeding; (2) gives you sole control of the defense and settlement of the claim, demand, suit or proceeding (provided that you may not settle any claim, demand, suit or proceeding unless the settlement unconditionally releases Thunderbird of all liability); and (3) provides to you all reasonable assistance, at your expense.
 
 ## 14\. Changes to These Terms
 
@@ -213,11 +213,11 @@ We reserve the right at any time and from time to time to modify or discontinue,
 
 ### a. Governing Law
 
-Except to the extent applicable law provides otherwise, this Agreement between you and MZLA and any access to or use of the Website or the Services are governed by the federal laws of the United States of America and the laws of the State of California, without regard to conflict of law provisions. You and MZLA agree to submit to the exclusive jurisdiction and venue of the courts located in the City and County of San Francisco, California.
+Except to the extent applicable law provides otherwise, this Agreement between you and Thunderbird and any access to or use of the Website or the Services are governed by the federal laws of the United States of America and the laws of the State of California, without regard to conflict of law provisions. You and Thunderbird agree to submit to the exclusive jurisdiction and venue of the courts located in the City and County of San Francisco, California.
 
 ### b. Non-Assignability
 
-MZLA may assign or delegate these Terms of Service and/or our Privacy Statement, in whole or in part, in the event of a merger or acquisition of MZLA. You may not assign or delegate any rights or obligations under the Terms of Service or Privacy Statement without our prior written consent, and any unauthorized assignment and delegation by you is void.
+Thunderbird may assign or delegate these Terms of Service and/or our Privacy Statement, in whole or in part, in the event of a merger or acquisition of Thunderbird. You may not assign or delegate any rights or obligations under the Terms of Service or Privacy Statement without our prior written consent, and any unauthorized assignment and delegation by you is void.
 
 ### c. Section Headings and Summaries
 
@@ -225,11 +225,11 @@ Throughout this Agreement, each section includes titles of the following terms a
 
 ### d. Severability, No Waiver, and Survival
 
-If any part of this Agreement is held invalid or unenforceable, that portion of the Agreement will be construed to reflect the parties’ original intent. The remaining portions will remain in full force and effect. Any failure on the part of MZLA to enforce any provision of this Agreement will not be considered a waiver of our right to enforce such provision. Our rights under this Agreement will survive any termination of this Agreement.
+If any part of this Agreement is held invalid or unenforceable, that portion of the Agreement will be construed to reflect the parties’ original intent. The remaining portions will remain in full force and effect. Any failure on the part of Thunderbird to enforce any provision of this Agreement will not be considered a waiver of our right to enforce such provision. Our rights under this Agreement will survive any termination of this Agreement.
 
 ### e. Amendments; Complete Agreement
 
-This Agreement may only be modified by a written amendment signed by an authorized representative of MZLA, or by the posting by MZLA of a revised version in accordance with Section 14 (“Changes to These Terms”). These Terms of Service, together with the Privacy Statement, represent the complete and exclusive statement of the agreement between you and us. This Agreement supersedes any proposal or prior agreement, oral or written, and any other communications between you and MZLA relating to the subject matter of these terms including any confidentiality or nondisclosure agreements.
+This Agreement may only be modified by a written amendment signed by an authorized representative of Thunderbird, or by the posting by Thunderbird of a revised version in accordance with Section 14 (“Changes to These Terms”). These Terms of Service, together with the Privacy Statement, represent the complete and exclusive statement of the agreement between you and us. This Agreement supersedes any proposal or prior agreement, oral or written, and any other communications between you and Thunderbird relating to the subject matter of these terms including any confidentiality or nondisclosure agreements.
 
 ### f. Questions
 
