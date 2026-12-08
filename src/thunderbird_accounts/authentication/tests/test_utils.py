@@ -31,6 +31,7 @@ class IsReservedUnitTests(TestCase):
             'thunderbird_customer_support',
             'thunderbird_support',
             'thunderbird-support',
+            'thundermail-support',
             'mzla_support',
             'mzla_help',
             'mozilla_support',
@@ -52,6 +53,10 @@ class IsReservedUnitTests(TestCase):
             'mozilla_real',
         ]:
             self.assertTrue(is_reserved(name))
+
+    def test_tbtc_variants(self):
+        for name in ['tbtc', 'tbtcorg', 'tbtc-mozilla', 'tbtc_official', 'official_tbtc', 'tbtc_support']:
+            self.assertTrue(is_reserved(name), name)
 
     def test_mzla_test_variants(self):
         for name in ['mzla-test', 'mzla-test.123', 'mzla-test.alpha.beta']:
