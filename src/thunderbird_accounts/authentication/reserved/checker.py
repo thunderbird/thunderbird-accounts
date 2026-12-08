@@ -15,7 +15,7 @@ from pathlib import Path
 # ---------------------------------------------------------------------------
 
 # brand related names, and also help/support
-brands = '(thunderbird|tbpro|thundermail|thunderbolt|thunderbirdpro|mzla|mozilla|firefox)?'
+brands = '(thunderbird|tbpro|thundermail|thunderbolt|thunderbirdpro|tbtc|mzla|mozilla|firefox)?'
 
 # Brand names plus common tokens
 names_with_brands = [
