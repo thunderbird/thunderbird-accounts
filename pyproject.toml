@@ -35,7 +35,7 @@ dependencies = [
     "django-stubs-ext>=6.0.5",
     "flower>=2.0.1",
     "celery-redbeat>=2.3.3",
-    "posthog>=7.15.4",
+    "posthog>=7.38.1,<8",
     "cloudflare>=5.2.0",
     # CVE pins
     "idna>=3.15", # CVE-2026-45409 fix
