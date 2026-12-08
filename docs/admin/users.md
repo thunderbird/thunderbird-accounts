@@ -43,6 +43,8 @@ Changing `Active` never changes the user's Paddle subscription. To stop billing,
 
 If Keycloak or Stalwart could not be updated you'll see an error at the top of the page. The user is still marked inactive in Accounts; to retry, tick `Active`, save, untick it and save again, or ask a developer.
 
+To allow creating a new account with the same recovery email as an inactive account, it's required to first update the recovery email on the inactive account. Update it like.  `old-address-at-gmail-com@deleted.invalid` _The .invalid TLD is a special domain for this kind of purpose_ This is expected to be an edge case as inactive accounts get hard-deleted after a period of time. 
+
 #### Why does mail keep arriving while an account is deactivated?
 
 A deactivated account may be activated again, so its address is not dead yet. That rules out both ways of refusing mail. We can't accept the mail and bounce it: most inbound mail is spam with forged sender addresses, so the bounces would go to people who never sent anything, and that backscatter would damage our sending reputation. We can't reject it during the SMTP session either. A permanent rejection tells the sending server the address does not exist, so legitimate senders see "user unknown" for a real person and automated systems stop sending for good; a user who is unlocked later would silently lose those subscriptions and notifications. A temporary rejection only defers the problem, since sending servers retry for a few days and then give up the same way. Once the account is fully removed, the address really is gone and rejecting at SMTP time is correct: the sending server handles the failure, so we never emit a bounce ourselves.
