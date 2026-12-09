@@ -8,7 +8,8 @@ from django.utils.translation import gettext_lazy as _
 
 from thunderbird_accounts.mail.clients import DomainVerificationErrors, MailClient, StaleDNSRecordCode
 from thunderbird_accounts.mail.dns import check_stale_dns_records
-from thunderbird_accounts.mail.exceptions import DomainNotFoundError
+from thunderbird_accounts.mail import wildcard_senders
+from thunderbird_accounts.mail.exceptions import DomainNotFoundError, LookupKeySetError
 from thunderbird_accounts.mail.models import Domain
 from thunderbird_accounts.mail.types import stalwart
 
@@ -85,6 +86,9 @@ def verify_domain(domain: Domain) -> DomainVerificationResult:
     }
 
     if not is_verified:
+        # A domain that stops being verified loses its catch-all's right to send before the status changes.
+        if domain.status == Domain.DomainStatus.VERIFIED:
+            wildcard_senders.remove_domain(domain, stalwart_client)
         domain.status = Domain.DomainStatus.FAILED
         domain.save()
         return DomainVerificationResult(is_verified=False, response_data=response_data)
@@ -126,5 +130,11 @@ def verify_domain(domain: Domain) -> DomainVerificationResult:
 
         domain.stalwart_created_at = datetime.datetime.now(datetime.UTC)
         domain.save()
+
+        try:
+            wildcard_senders.add_domain(domain, stalwart_client)
+        except LookupKeySetError as ex:
+            # The periodic reconcile adds the key; a missing key must not fail the verification.
+            logging.warning(f'[verify_domain] Could not add the wildcard sender key for {domain.name}: {ex}')
 
     return DomainVerificationResult(is_verified=True, response_data=response_data)

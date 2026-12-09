@@ -16,7 +16,7 @@ from django.conf import settings
 from thunderbird_accounts.authentication.models import User
 from thunderbird_accounts.mail.clients import MailClient
 from thunderbird_accounts.mail.exceptions import LookupKeySetError
-from thunderbird_accounts.mail.models import Domain
+from thunderbird_accounts.mail.models import Domain, Email
 from thunderbird_accounts.mail.types import stalwart
 
 # Stalwart rejects a MemoryLookupKey key longer than this.
@@ -61,15 +61,29 @@ def may_have_key(domain: Domain) -> bool:
     return domain.status == Domain.DomainStatus.VERIFIED
 
 
+def _owner_addresses(user: User) -> set[str]:
+    """The addresses Accounts sets as a catch-all for ``user``: accounts are single-mailbox."""
+    return {address.lower() for address in (user.username, user.stalwart_primary_email) if address}
+
+
+def delivers_to(stalwart_domain: stalwart.Domain, owner_addresses: set[str]) -> bool:
+    """Whether the catch-all delivers to the domain's owner. Any other mailbox must not gain the right to send."""
+    if (stalwart_domain.catch_all_address or '').lower() in owner_addresses:
+        return True
+    logging.warning(f'[wildcard_senders] The catch-all of {stalwart_domain.name} is not its owner, no key for it.')
+    return False
+
+
 def add_domain(domain: Domain, client=None) -> bool:
     """Create the key for ``domain`` once its catch-all is set in Stalwart. Returns whether there was one to
     create."""
-    if not is_enabled() or not may_have_key(domain):
+    if not is_enabled() or not may_have_key(domain) or not domain.stalwart_id:
         return False
 
     client = client or MailClient()
-    key = _current_key(client, domain)
-    if not key:
+    stalwart_domains = client.get_domains_by_id([domain.stalwart_id])
+    key = key_for(stalwart_domains[0]) if stalwart_domains else None
+    if not key or not delivers_to(stalwart_domains[0], _owner_addresses(domain.user)):
         return False
 
     client.create_lookup_key(settings.STALWART_WILDCARD_SENDERS_NAMESPACE, key)
@@ -124,14 +138,28 @@ def move_user_catch_alls(user: User, old_primary_email: str, new_primary_email: 
 
 def _expected_keys(client) -> set[str]:
     """Every key that should exist, from the catch-alls on the verified custom domains Stalwart holds."""
-    domain_ids = list(
+    domains = list(
         Domain.objects.filter(status=Domain.DomainStatus.VERIFIED)
         .exclude(stalwart_id__isnull=True)
         .exclude(stalwart_id='')
-        .values_list('stalwart_id', flat=True)
+        .values_list('stalwart_id', 'user_id', 'user__username')
     )
-    keys = (key_for(stalwart_domain) for stalwart_domain in client.get_domains_by_id(domain_ids))
-    return {key for key in keys if key}
+    owner_addresses = {stalwart_id: {username.lower()} for stalwart_id, _, username in domains}
+    primary_emails = dict(
+        Email.objects.filter(
+            type=Email.EmailType.PRIMARY, account__user_id__in={user_id for _, user_id, _ in domains}
+        ).values_list('account__user_id', 'address')
+    )
+    for stalwart_id, user_id, _ in domains:
+        if user_id in primary_emails:
+            owner_addresses[stalwart_id].add(primary_emails[user_id].lower())
+
+    keys = set()
+    for stalwart_domain in client.get_domains_by_id(list(owner_addresses)):
+        key = key_for(stalwart_domain)
+        if key and delivers_to(stalwart_domain, owner_addresses[stalwart_domain.id]):
+            keys.add(key)
+    return keys
 
 
 def reconcile(client=None, dry_run: bool = False) -> dict[str, list[str]]:

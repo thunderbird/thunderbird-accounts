@@ -39,6 +39,7 @@ from thunderbird_accounts.mail.exceptions import (
     AccountSetError,
     AppPasswordSetError,
     DomainAlreadyExistsError,
+    DomainGetError,
     DomainNotFoundError,
     DomainSetError,
     FailedToCreateDKIM,
@@ -517,6 +518,9 @@ class MailClientAdminJMAP(MailClientInterface, BaseJMAP):
         if not response.method_responses or response.method_responses[0].arguments.get('total') == 0:
             raise DomainNotFoundError(domain_ids[0])
 
+        if response.method_responses[0].name == 'error':
+            raise self._handle_jmap_error(response.method_responses[0].arguments, DomainGetError)
+
         data = response.method_responses[0].arguments.get('list', [])
         self._debug_dump('_get_domains_by_id', response.method_responses[0].arguments)
 
@@ -528,7 +532,9 @@ class MailClientAdminJMAP(MailClientInterface, BaseJMAP):
             raise InvalidJMapResponseError(ex) from ex
 
     def get_domains_by_id(self, domain_ids: list[str]) -> list[stalwart.Domain]:
-        """Return the Stalwart domains with the given ids. Ids that do not exist in Stalwart are skipped."""
+        """Return the Stalwart domains with the given ids. Ids that do not exist in Stalwart are skipped.
+
+        :raises DomainGetError: If Stalwart answers a read with an error."""
         domains = []
         page_size = settings.STALWART_REGISTRY_PAGE_SIZE
         for start in range(0, len(domain_ids), page_size):
@@ -1318,35 +1324,37 @@ class MailClientAdminJMAP(MailClientInterface, BaseJMAP):
         self.preflight_check()
 
         pkids = [pkid] if isinstance(pkid, str) else pkid
-        if not pkids:
-            return
-
-        response = self.client.request(
-            JMapRequest(
-                using=['urn:ietf:params:jmap:core', 'urn:stalwart:jmap'],
-                method_calls=[
-                    Invocation(
-                        name=StalwartMethods.destroy(StalwartMethods.MEMORY_LOOKUP_KEY),
-                        arguments={'accountId': self.account_id, 'destroy': pkids},
-                        method_call_id='0',
-                    ),
-                ],
+        # Stalwart rejects a set request over its maxObjectsInSet.
+        batch_size = settings.STALWART_REGISTRY_SET_BATCH_SIZE
+        for start in range(0, len(pkids), batch_size):
+            response = self.client.request(
+                JMapRequest(
+                    using=['urn:ietf:params:jmap:core', 'urn:stalwart:jmap'],
+                    method_calls=[
+                        Invocation(
+                            name=StalwartMethods.destroy(StalwartMethods.MEMORY_LOOKUP_KEY),
+                            arguments={'accountId': self.account_id, 'destroy': pkids[start : start + batch_size]},
+                            method_call_id='0',
+                        ),
+                    ],
+                )
             )
-        )
 
-        result = response.method_responses[0].arguments
-        if response.method_responses[0].name == 'error':
-            raise self._handle_jmap_error(result, LookupKeySetError)
-        for error in (result.get('notDestroyed') or {}).values():
-            if error.get('type') != 'notFound':
-                raise self._handle_jmap_error(error, LookupKeySetError)
+            result = response.method_responses[0].arguments
+            if response.method_responses[0].name == 'error':
+                raise self._handle_jmap_error(result, LookupKeySetError)
+            for error in (result.get('notDestroyed') or {}).values():
+                if error.get('type') != 'notFound':
+                    raise self._handle_jmap_error(error, LookupKeySetError)
 
     def remove_lookup_key(self, namespace: str, key: str) -> None:
         """Remove ``key`` from the in-memory lookup set ``namespace``, whether or not it is there. Stalwart
-        cannot search lookup keys by key, but creating one that exists returns its id.
+        can only search lookup keys by namespace, so the id is found by listing it.
 
         :raises LookupKeySetError: If Stalwart refuses."""
-        self.delete_lookup_key(self.create_lookup_key(namespace, key))
+        pkid = self.list_lookup_keys(namespace).get(key)
+        if pkid:
+            self.delete_lookup_key(pkid)
 
     def list_lookup_keys(self, namespace: str) -> dict[str, jmap.Id]:
         """Return every key in the in-memory lookup set ``namespace``, mapped to its Stalwart id."""

@@ -15,6 +15,7 @@ from thunderbird_accounts.authentication.models import User
 from thunderbird_accounts.authentication.utils import delete_user_data
 from thunderbird_accounts.mail import tasks as mail_tasks
 from thunderbird_accounts.mail import wildcard_senders
+from thunderbird_accounts.mail.domain_verification import verify_domain
 from thunderbird_accounts.mail.exceptions import LookupKeySetError
 from thunderbird_accounts.mail.models import Account, Domain, Email
 from thunderbird_accounts.subscription.models import Subscription
@@ -32,10 +33,17 @@ class FakeStalwart:
         self.reloads = 0
         self.next_id = 1
         self.fail_delete = False
+        self.dns_verified = True
         self.events = []
 
     def add_domain(self, stalwart_id: str, name: str, catch_all_address: str | None = None):
-        self.domains[stalwart_id] = SimpleNamespace(id=stalwart_id, name=name, catch_all_address=catch_all_address)
+        self.domains[stalwart_id] = SimpleNamespace(
+            id=stalwart_id,
+            name=name,
+            catch_all_address=catch_all_address,
+            is_enabled=True,
+            get={'id': stalwart_id}.get,
+        )
 
     def _domain_named(self, name):
         return next(domain for domain in self.domains.values() if domain.name == name)
@@ -47,6 +55,15 @@ class FakeStalwart:
 
     def get_domain(self, name):
         return self._domain_named(name)
+
+    def ensure_dkim(self, name):
+        pass
+
+    def activate_pending_dkim_signatures(self, name):
+        pass
+
+    def check_domain_dns(self, name):
+        return {'is_verified': self.dns_verified, 'critical_errors': [], 'warnings': [], 'dns_records': []}
 
     def update_domain(self, name, data):
         self.events.append(('update_domain', name, dict(self.keys)))
@@ -92,7 +109,8 @@ class FakeStalwart:
         self.keys = {key: value for key, value in self.keys.items() if value not in pkids}
 
     def remove_lookup_key(self, namespace, key):
-        self.delete_lookup_key(self.create_lookup_key(namespace, key))
+        if key in self.keys:
+            self.delete_lookup_key(self.keys[key])
 
     def list_lookup_keys(self, namespace):
         assert namespace == NAMESPACE
@@ -164,6 +182,13 @@ class WildcardSenderKeyTests(TestCase):
         self.assertEqual(self.stalwart.keys, {})
         self.assertEqual(self.stalwart.reloads, 0)
 
+    def test_catch_all_delivering_to_another_mailbox_gets_no_key(self):
+        domain = create_domain(self.stalwart, self.user, 'custom.test')
+        self.stalwart.domains[domain.stalwart_id].catch_all_address = 'other@example.org'
+
+        self.assertFalse(wildcard_senders.add_domain(domain, self.stalwart))
+        self.assertEqual(self.stalwart.keys, {})
+
     def test_key_of_a_domain_that_is_no_longer_verified_can_still_be_removed(self):
         domain = create_domain(self.stalwart, self.user, 'custom.test')
         wildcard_senders.add_domain(domain, self.stalwart)
@@ -200,6 +225,14 @@ class WildcardSenderKeyTests(TestCase):
 
         self.assertEqual(self.stalwart.keys, {})
         self.assertEqual(self.stalwart.reloads, 2)
+
+    def test_remove_domain_whose_key_is_absent_creates_none(self):
+        domain = create_domain(self.stalwart, self.user, 'custom.test')
+
+        self.assertTrue(wildcard_senders.remove_domain(domain, self.stalwart))
+
+        self.assertEqual(self.stalwart.keys, {})
+        self.assertEqual(self.stalwart.next_id, 1)
 
     def test_remove_domain_without_a_catch_all_touches_nothing(self):
         domain = create_domain(self.stalwart, self.user, 'third.test', catch_all=False)
@@ -279,6 +312,16 @@ class WildcardSenderReconcileTests(TestCase):
         self.assertEqual(result['removed'], [f'{self.primary}|failed.test'])
         self.assertEqual(set(self.stalwart.keys), {f'{self.primary}|verified.test'})
 
+    def test_catch_all_delivering_to_another_mailbox_gets_no_key_and_loses_one_it_had(self):
+        domain = create_domain(self.stalwart, self.user, 'custom.test')
+        self.stalwart.domains[domain.stalwart_id].catch_all_address = 'other@example.org'
+        self.stalwart.keys = {'other@example.org|custom.test': 'existing-id'}
+
+        result = wildcard_senders.reconcile(self.stalwart)
+
+        self.assertEqual(result['removed'], ['other@example.org|custom.test'])
+        self.assertEqual(self.stalwart.keys, {})
+
     def test_stalwart_decides_which_catch_alls_exist(self):
         # A local catch-all row that Stalwart does not have, and a Stalwart catch-all without a local row.
         local_only = create_domain(self.stalwart, self.user, 'localonly.test')
@@ -305,7 +348,7 @@ class WildcardSenderReconcileTests(TestCase):
         create_domain(self.stalwart, self.user, 'custom.test')
         self.stalwart.keys = {f'{self.primary}|custom.test': 'existing-id'}
 
-        with self.assertNumQueries(1):
+        with self.assertNumQueries(2):
             result = wildcard_senders.reconcile(self.stalwart)
 
         self.assertEqual(result, {'created': [], 'removed': [], 'failed': []})
@@ -492,6 +535,50 @@ class WildcardSenderLifecycleTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertTrue(Email.objects.filter(address='@second.test').exists())
         capture.assert_called_once()
+
+    @override_settings(CUSTOM_DOMAINS_DO_VERIFY=True)
+    @patch('thunderbird_accounts.mail.domain_verification.check_stale_dns_records', return_value=[])
+    @patch('thunderbird_accounts.mail.domain_verification.MailClient')
+    def test_failed_reverification_removes_the_key(self, mail_client_cls, _stale):
+        domain = self._with_key('custom.test')
+        mail_client_cls.return_value = self.stalwart
+        self.stalwart.dns_verified = False
+
+        result = verify_domain(domain)
+
+        self.assertFalse(result.is_verified)
+        domain.refresh_from_db()
+        self.assertEqual(domain.status, Domain.DomainStatus.FAILED)
+        self.assertEqual(self.stalwart.keys, {})
+        self.assertEqual(self.stalwart.reloads, 1)
+
+    @override_settings(CUSTOM_DOMAINS_DO_VERIFY=True)
+    @patch('thunderbird_accounts.mail.domain_verification.check_stale_dns_records', return_value=[])
+    @patch('thunderbird_accounts.mail.domain_verification.MailClient')
+    def test_domain_stays_verified_when_its_key_cannot_be_removed(self, mail_client_cls, _stale):
+        domain = self._with_key('custom.test')
+        mail_client_cls.return_value = self.stalwart
+        self.stalwart.dns_verified = False
+        self.stalwart.fail_delete = True
+
+        with self.assertRaises(LookupKeySetError):
+            verify_domain(domain)
+
+        domain.refresh_from_db()
+        self.assertEqual(domain.status, Domain.DomainStatus.VERIFIED)
+
+    @patch('thunderbird_accounts.mail.domain_verification.check_stale_dns_records', return_value=[])
+    @patch('thunderbird_accounts.mail.domain_verification.MailClient')
+    def test_reverifying_a_failed_domain_restores_the_key(self, mail_client_cls, _stale):
+        domain = create_domain(self.stalwart, self.user, 'custom.test')
+        Domain.objects.filter(pk=domain.pk).update(status=Domain.DomainStatus.FAILED)
+        domain.refresh_from_db()
+        mail_client_cls.return_value = self.stalwart
+
+        with patch.object(mail_tasks.publish_hosted_dkim_dns_records, 'delay'):
+            self.assertTrue(verify_domain(domain).is_verified)
+
+        self.assertEqual(self.stalwart.keys, {f'{self.primary}|custom.test': 'key-1'})
 
     @patch('thunderbird_accounts.mail.views.MailClient')
     def test_removing_a_catch_all_removes_the_key_first(self, mail_client_cls):

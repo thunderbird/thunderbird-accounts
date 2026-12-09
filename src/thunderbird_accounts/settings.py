@@ -467,6 +467,8 @@ STALWART_ALIAS_UPDATE_LOCK_TIMEOUT = 30
 STALWART_WILDCARD_SENDERS_NAMESPACE = os.getenv('STALWART_WILDCARD_SENDERS_NAMESPACE', 'wildcard-senders')
 # Objects per request when reading many registry objects (lookup keys, domains) from Stalwart.
 STALWART_REGISTRY_PAGE_SIZE = 100
+# Objects per registry set request. Must stay within Stalwart's maxObjectsInSet (500 by default).
+STALWART_REGISTRY_SET_BATCH_SIZE = int(os.getenv('STALWART_REGISTRY_SET_BATCH_SIZE', '100'))
 STALWART_ALIAS_UPDATE_LOCK_BLOCKING_TIMEOUT = 30
 
 # Services whose access is updated during activation/deactivation of user or subscription; run in this order.

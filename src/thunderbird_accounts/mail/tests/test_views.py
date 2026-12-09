@@ -613,6 +613,7 @@ class VerifyCustomDomainTestCase(TestCase):
         # Nothing was created in Stalwart when the domain was added.
         mock_instance.get_domain.side_effect = DomainNotFoundError(self.domain.name)
         mock_instance.create_domain.return_value = 'domain-id'
+        mock_instance.get_domains_by_id.return_value = []
         mock_check_stale_dns_records.return_value = []
         mock_mail_client_cls.return_value = mock_instance
         self.assertIsNone(self.domain.stalwart_id)

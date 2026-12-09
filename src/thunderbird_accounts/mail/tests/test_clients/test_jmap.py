@@ -21,7 +21,7 @@ from thunderbird_accounts.mail.exceptions import (
 from thunderbird_accounts.mail.tests.test_clients.test_legacy import (
     TestMailClientCheckDomainDNS,
 )
-from thunderbird_accounts.mail.exceptions import DomainNotFoundError, InvalidJMapResponseError
+from thunderbird_accounts.mail.exceptions import DomainGetError, DomainNotFoundError, InvalidJMapResponseError
 from thunderbird_accounts.mail.types.jmap import Invocation, JMapRequest, JMapResponse, SessionResource
 from thunderbird_accounts.mail.types import stalwart
 from thunderbird_accounts.mail.types.stalwart import StalwartMethods
@@ -1495,17 +1495,42 @@ class TestLookupKeys(SimpleTestCase):
 
         self.assertEqual(requests_seen, [])
 
-    @patch('thunderbird_accounts.mail.clients.mail_client_jmap.uuid.uuid4', return_value='temp')
-    def test_remove_finds_the_id_of_an_existing_key_and_destroys_it(self, _uuid4: MagicMock):
-        error = {'type': 'primaryKeyViolation', 'objectId': {'object': 'MemoryLookupKey', 'id': 'existing-id'}}
+    @override_settings(STALWART_REGISTRY_SET_BATCH_SIZE=2)
+    def test_delete_stays_within_the_set_batch_size(self):
         client, requests_seen = self.build_client(
-            [['x:MemoryLookupKey/set', {'notCreated': {'temp': error}}]],
+            [['x:MemoryLookupKey/set', {'destroyed': ['a', 'b']}]],
+            [['x:MemoryLookupKey/set', {'destroyed': ['c']}]],
+        )
+
+        client.delete_lookup_key(['a', 'b', 'c'])
+
+        self.assertEqual([r.method_calls[0].arguments['destroy'] for r in requests_seen], [['a', 'b'], ['c']])
+
+    def test_remove_finds_the_id_of_an_existing_key_and_destroys_it(self):
+        entry = {'id': 'existing-id', 'namespace': 'wildcard-senders', 'key': 'jane@example.org|custom.test'}
+        client, requests_seen = self.build_client(
+            [['x:MemoryLookupKey/query', {'ids': ['existing-id']}], ['x:MemoryLookupKey/get', {'list': [entry]}]],
             [['x:MemoryLookupKey/set', {'destroyed': ['existing-id']}]],
         )
 
         client.remove_lookup_key('wildcard-senders', 'jane@example.org|custom.test')
 
         self.assertEqual(requests_seen[1].method_calls[0].arguments['destroy'], ['existing-id'])
+
+    def test_remove_of_an_absent_key_changes_nothing(self):
+        client, requests_seen = self.build_client(
+            [['x:MemoryLookupKey/query', {'ids': []}], ['x:MemoryLookupKey/get', {'list': []}]],
+        )
+
+        client.remove_lookup_key('wildcard-senders', 'jane@example.org|custom.test')
+
+        self.assertEqual(len(requests_seen), 1)
+
+    def test_get_domains_by_id_raises_when_stalwart_answers_with_an_error(self):
+        client, _ = self.build_client([['error', {'type': 'serverFail'}]])
+
+        with self.assertRaises(DomainGetError):
+            client.get_domains_by_id(['a'])
 
     @override_settings(STALWART_REGISTRY_PAGE_SIZE=2)
     def test_get_domains_by_id_pages_and_skips_missing_ids(self):
