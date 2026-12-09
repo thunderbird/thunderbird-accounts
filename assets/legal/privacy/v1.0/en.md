@@ -2,7 +2,7 @@
 
 Effective date: February 10, 2026
 
-Welcome to the Thunderbird Privacy Statement, which applies to all Thunderbird websites and online services, including Thundermail Services. This is where we describe how we handle your “Personal Data,” which is information that is directly linked or can be linked to you. It applies to the Personal Data that Thunderbird Technologies Corporation and its affiliates (Mozilla Foundation and Mozilla Corporation) process as the “Data Controller” when you use our online services, interact with Thunderbird’s websites, or participate in events or activities such as user surveys and focus groups (collectively, the “Services”).
+Welcome to the Thunderbird Privacy Statement, which applies to all Thunderbird websites and online services, including Thundermail Services. This is where we describe how we handle your “Personal Data,” which is information that is directly linked or can be linked to you. It applies to the Personal Data that Thunderbird Technologies Corporation (“Thunderbird”) and its affiliates (Mozilla Foundation and Mozilla Corporation) process as the “Data Controller” when you use our online services, interact with Thunderbird’s websites, or participate in events or activities such as user surveys and focus groups (collectively, the “Services”).
 
 ## Personal Data We Collect
 
