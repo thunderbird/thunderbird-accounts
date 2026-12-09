@@ -38,7 +38,6 @@ During development it's great to have these handy!
 
 ## Before you begin
 
-
 Make sure you have [uv](https://github.com/astral-sh/uv) up and running.
 
 Add the following to `/etc/hosts`:
