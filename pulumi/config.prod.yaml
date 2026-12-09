@@ -1035,13 +1035,3 @@ resources:
       min_capacity: 2
       max_capacity: 4
       suspend: False
-
-  tb:cloudwatch:CloudWatchMonitoringGroup:
-    cloudwatch:
-      notify_emails:
-        - thunderbird-services-monitoring@thunderbird.net
-      config:
-        alarms:
-          accounts-prod-fargate-accounts-fargateservicealb-alb-accounts:
-            response_time:
-              threshold: 2
