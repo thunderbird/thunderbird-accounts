@@ -1,0 +1,280 @@
+{
+  "attributes": [
+    {
+      "name": "username",
+      "displayName": "${username}",
+      "validations": {
+        "length": {
+          "min": 3,
+          "max": 255
+        },
+        "up-username-not-idn-homograph": {
+          "error-message": ""
+        },
+        "username-prohibited-characters": {
+          "error-message": ""
+        }
+      },
+      "annotations": {},
+      "permissions": {
+        "view": [
+          "admin",
+          "user"
+        ],
+        "edit": [
+          "admin",
+          "user"
+        ]
+      },
+      "multivalued": false
+    },
+    {
+      "name": "email",
+      "displayName": "${email}",
+      "validations": {
+        "email": {},
+        "length": {
+          "max": 255
+        }
+      },
+      "annotations": {},
+      "required": {
+        "roles": [
+          "user"
+        ]
+      },
+      "permissions": {
+        "view": [
+          "admin",
+          "user"
+        ],
+        "edit": [
+          "admin",
+          "user"
+        ]
+      },
+      "multivalued": false
+    },
+    {
+      "name": "firstName",
+      "displayName": "${firstName}",
+      "validations": {
+        "length": {
+          "max": 255
+        },
+        "person-name-prohibited-characters": {}
+      },
+      "annotations": {},
+      "permissions": {
+        "view": [
+          "admin",
+          "user"
+        ],
+        "edit": [
+          "admin",
+          "user"
+        ]
+      },
+      "multivalued": false
+    },
+    {
+      "name": "lastName",
+      "displayName": "${lastName}",
+      "validations": {
+        "length": {
+          "max": 255
+        },
+        "person-name-prohibited-characters": {}
+      },
+      "annotations": {},
+      "permissions": {
+        "view": [
+          "admin",
+          "user"
+        ],
+        "edit": [
+          "admin",
+          "user"
+        ]
+      },
+      "multivalued": false
+    },
+    {
+      "name": "locale",
+      "displayName": "${locale}",
+      "validations": {},
+      "annotations": {},
+      "permissions": {
+        "view": [
+          "admin",
+          "user"
+        ],
+        "edit": [
+          "admin",
+          "user"
+        ]
+      },
+      "multivalued": false
+    },
+    {
+      "name": "zoneinfo",
+      "displayName": "${profile.attributes.zoneinfo}",
+      "validations": {},
+      "annotations": {},
+      "required": {
+        "roles": [
+          "admin",
+          "user"
+        ]
+      },
+      "permissions": {
+        "view": [
+          "admin",
+          "user"
+        ],
+        "edit": [
+          "admin",
+          "user"
+        ]
+      },
+      "multivalued": false
+    },
+    {
+      "name": "is_services_admin",
+      "displayName": "${profile.attributes.is_services_admin}",
+      "validations": {
+        "options": {
+          "options": [
+            "no",
+            "yes"
+          ]
+        }
+      },
+      "annotations": {
+        "inputType": "select"
+      },
+      "permissions": {
+        "view": [
+          "admin",
+          "user"
+        ],
+        "edit": [
+          "admin"
+        ]
+      },
+      "multivalued": false
+    },
+    {
+      "name": "is_subscribed",
+      "displayName": "${profile.attributes.is_subscribed}",
+      "validations": {
+        "options": {
+          "options": [
+            "no",
+            "yes"
+          ]
+        }
+      },
+      "annotations": {
+        "inputType": "select"
+      },
+      "permissions": {
+        "view": [
+          "admin",
+          "user"
+        ],
+        "edit": [
+          "admin"
+        ]
+      },
+      "selector": {
+        "scopes": [
+          "tbpro"
+        ]
+      },
+      "group": "plan-metadata",
+      "multivalued": false
+    },
+    {
+      "name": "mail_address_count",
+      "displayName": "${profile.attributes.mail_address_count}",
+      "validations": {},
+      "annotations": {},
+      "permissions": {
+        "view": [
+          "admin",
+          "user"
+        ],
+        "edit": [
+          "admin"
+        ]
+      },
+      "group": "plan-metadata",
+      "multivalued": false
+    },
+    {
+      "name": "mail_domain_count",
+      "displayName": "${profile.attributes.mail_domain_count}",
+      "validations": {},
+      "annotations": {},
+      "permissions": {
+        "view": [
+          "admin",
+          "user"
+        ],
+        "edit": [
+          "admin"
+        ]
+      },
+      "group": "plan-metadata",
+      "multivalued": false
+    },
+    {
+      "name": "mail_storage_bytes",
+      "displayName": "${profile.attributes.mail_storage_bytes}",
+      "validations": {},
+      "annotations": {},
+      "permissions": {
+        "view": [
+          "admin",
+          "user"
+        ],
+        "edit": [
+          "admin"
+        ]
+      },
+      "group": "plan-metadata",
+      "multivalued": false
+    },
+    {
+      "name": "send_storage_bytes",
+      "displayName": "${profile.attributes.send_storage_bytes}",
+      "validations": {},
+      "annotations": {},
+      "permissions": {
+        "view": [
+          "admin",
+          "user"
+        ],
+        "edit": [
+          "admin"
+        ]
+      },
+      "group": "plan-metadata",
+      "multivalued": false
+    }
+  ],
+  "groups": [
+    {
+      "name": "user-metadata",
+      "displayHeader": "User metadata",
+      "displayDescription": "Attributes, which refer to user metadata"
+    },
+    {
+      "name": "plan-metadata",
+      "displayHeader": "Plan Metadata",
+      "displayDescription": "Information about a user's plan",
+      "annotations": {}
+    }
+  ]
+}
