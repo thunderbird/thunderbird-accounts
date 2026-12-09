@@ -640,7 +640,7 @@ resources:
         celery-prod:
           assign_public_ip: yes
           service:
-            desired_count: 10
+            desired_count: 0
           target: null
         flower-prod:
           assign_public_ip: yes
@@ -648,7 +648,7 @@ resources:
           container_port: 5555
           load_balancer: flower
           service:
-            desired_count: 1
+            desired_count: 0
           target: flower
 
       registries:
@@ -667,16 +667,18 @@ resources:
 
       autoscalers:
         celery-prod:
-          min_capacity: 2
+          min_capacity: 0
           max_capacity: 40
+          suspend: True
         flower-prod:
-          min_capacity: 1
+          min_capacity: 0
           max_capacity: 1
+          suspend: True
 
   tb:fargate:FargateClusterWithLogging:
     keycloak:
       assign_public_ip: True
-      desired_count: 1
+      desired_count: 0
       health_check_grace_period_seconds: 800 # Time before the LB checks for health of a new backend
       internal: False
       services:
@@ -785,7 +787,7 @@ resources:
 
     accounts:
       assign_public_ip: True  # Necessary, or else it can't talk out through the IG
-      desired_count: 1
+      desired_count: 0
       ecr_resources:
         - arn:aws:ecr:eu-central-1:768512802988:repository/thunderbird/accounts*
       health_check_grace_period_seconds: 30 # Time before the LB checks for health of a new backend
@@ -1024,14 +1026,14 @@ resources:
       ram_threshold: 80
       cooldown: 180
       disable_scale_in: False
-      min_capacity: 2
+      min_capacity: 0
       max_capacity: 4
-      suspend: False
+      suspend: True
     keycloak:
       cpu_threshold: 80
       ram_threshold: 80
       cooldown: 180
       disable_scale_in: False
-      min_capacity: 2
+      min_capacity: 0
       max_capacity: 4
-      suspend: False
+      suspend: True
