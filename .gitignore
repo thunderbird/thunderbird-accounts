@@ -75,3 +75,7 @@ coverage/*
 # Local-only docker compose override (auto-loaded) and the locally-built MFA provider jar.
 docker-compose.override.yml
 keycloak/providers/
+
+# Local Keycloak realm exports (may contain environment data)
+keycloak/data/export/*
+!keycloak/data/export/.gitkeep
