@@ -22,7 +22,6 @@ from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
 
 from thunderbird_accounts.authentication.models import AllowListEntry, User
-from thunderbird_accounts.core.utils import get_absolute_url
 from thunderbird_accounts.legal.models import LegalDocument, LegalDocumentResponse
 from thunderbird_accounts.mail.clients import MailClient
 from thunderbird_accounts.mail.models import Email
@@ -57,11 +56,9 @@ def get_customer_support_data(email: str | None, viewer: User | None = None) -> 
             'email': allow_list_entry.email,
             'discount_id': allow_list_entry.discount_id,
         }
-        links['allow_list_admin'] = get_absolute_url(
-            reverse(
-                'admin:authentication_allowlistentry_change',
-                args=[allow_list_entry.pk],
-            )
+        links['allow_list_admin'] = reverse(
+            'admin:authentication_allowlistentry_change',
+            args=[allow_list_entry.pk],
         )
         found = True
 
@@ -92,7 +89,7 @@ def get_customer_support_data(email: str | None, viewer: User | None = None) -> 
             quota = _build_quota(stalwart_data, account)
 
             profile = _build_profile(user, account, primary_email, bool(stalwart_data['app_password_set']), viewer)
-            links['user_admin'] = get_absolute_url(reverse('admin:authentication_user_change', args=[user.pk]))
+            links['user_admin'] = reverse('admin:authentication_user_change', args=[user.pk])
 
             if viewer.has_perm('legal.view_legaldocumentresponse') and viewer.has_perm('legal.view_legaldocument'):
                 legal = _build_legal_acceptance(user)
@@ -317,9 +314,7 @@ def _build_subscription_links(user: User, active_subscription: Subscription | No
     links = {}
     subscription = active_subscription or user.subscription_set.order_by('-created_at').first()
     if subscription:
-        links['subscription_admin'] = get_absolute_url(
-            reverse('admin:subscription_subscription_change', args=[subscription.pk])
-        )
+        links['subscription_admin'] = reverse('admin:subscription_subscription_change', args=[subscription.pk])
         if subscription.paddle_id:
             links['paddle_subscription'] = _paddle_vendor_url(f'/subscriptions-v2/{subscription.paddle_id}')
         if subscription.paddle_customer_id:

@@ -1,10 +1,10 @@
 from datetime import timezone as datetime_timezone
+from urllib.parse import urlsplit
 from unittest.mock import Mock, patch
 
 from django.conf import settings
 from django.contrib.auth.models import Permission
 from django.test import TestCase, override_settings
-from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIRequestFactory, force_authenticate
 
@@ -45,6 +45,14 @@ class SupportCustomerLookupTestCase(TestCase):
         viewer.user_permissions.add(*query)
         return viewer
 
+    def assert_relative_admin_link(self, link, expected_path):
+        """Admin links must be host-agnostic paths so clients can resolve them against their own accounts base url."""
+        parts = urlsplit(link)
+        self.assertEqual(parts.scheme, '')
+        self.assertEqual(parts.netloc, '')
+        self.assertEqual(parts.path, expected_path)
+        self.assertNotIn(urlsplit(settings.PUBLIC_BASE_URL).netloc, link)
+
     def create_full_viewer(self):
         return self.create_viewer(*SUPPORT_CUSTOMER_VIEW_PERMISSIONS)
 
@@ -67,10 +75,9 @@ class SupportCustomerLookupTestCase(TestCase):
         self.assertIsNone(payload['subscription'])
         self.assertEqual(payload['allow_list']['email'], 'allowed@example.com')
         self.assertEqual(payload['allow_list']['discount_id'], 'dsc_123')
-        self.assertEqual(
+        self.assert_relative_admin_link(
             payload['links']['allow_list_admin'],
-            'https://accounts.example.test'
-            + reverse('admin:authentication_allowlistentry_change', args=[allow_list_entry.pk]),
+            f'/admin/authentication/allowlistentry/{allow_list_entry.pk}/change/',
         )
 
     @override_settings(PUBLIC_BASE_URL='https://accounts.example.test')
@@ -91,10 +98,7 @@ class SupportCustomerLookupTestCase(TestCase):
         self.assertEqual(payload['profile']['recovery_email'], 'recovery@example.com')
         self.assertEqual(payload['profile']['display_name'], 'Unpaid User')
         self.assertIsNone(payload['subscription'])
-        self.assertEqual(
-            payload['links']['user_admin'],
-            'https://accounts.example.test' + reverse('admin:authentication_user_change', args=[user.pk]),
-        )
+        self.assert_relative_admin_link(payload['links']['user_admin'], f'/admin/authentication/user/{user.pk}/change/')
 
     def test_payment_verification_pending_is_flagged_on_unpaid_user(self):
         User.objects.create(
@@ -251,9 +255,8 @@ class SupportCustomerLookupTestCase(TestCase):
         self.assertFalse(payload['subscription']['pending_verification'])
         self.assertEqual(payload['subscription']['discount'], {'amount': '25', 'type': 'percentage'})
         self.assertEqual(payload['subscription']['total_spend'], [{'currency': 'USD', 'amount': '27.00'}])
-        self.assertEqual(
-            payload['links']['subscription_admin'],
-            'https://accounts.example.test' + reverse('admin:subscription_subscription_change', args=[subscription.pk]),
+        self.assert_relative_admin_link(
+            payload['links']['subscription_admin'], f'/admin/subscription/subscription/{subscription.pk}/change/'
         )
         self.assertEqual(payload['links']['paddle_subscription'], 'https://vendors.paddle.com/subscriptions-v2/sub_123')
         self.assertEqual(payload['links']['paddle_customer'], 'https://vendors.paddle.com/customers-v2/ctm_123')
