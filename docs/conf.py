@@ -19,7 +19,7 @@ year = datetime.datetime.now().year
 
 project = 'Thunderbird Accounts'
 author = 'Thunderbird Services'
-copyright = f'{year}, MZLA Technologies Corporation'
+copyright = f'{year}, Thunderbird Technologies Corporation'
 
 version = release = metadata.version('thunderbird_accounts')
 
