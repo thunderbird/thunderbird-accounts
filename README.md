@@ -38,6 +38,7 @@ During development it's great to have these handy!
 
 ## Before you begin
 
+
 Make sure you have [uv](https://github.com/astral-sh/uv) up and running.
 
 Add the following to `/etc/hosts`:
@@ -59,6 +60,13 @@ uv run bootstrap.py
 This will create a virtual environment if needed and sync the latest project dependencies to your local environment.
 
 The command is safe to run again after future schema changes.
+
+Note: Some dependencies are not supported with newer Python versions. If `uv` selects an unsupported version, install and select Python 3.12 or 3.13 before syncing:
+
+```bash
+uv python install 3.13
+uv sync --python 3.13
+```
 
 The project comes with some optional dependencies such as cli tools, tools for building the docs, and tools for working with our Subscription app powered by Paddle.
 
@@ -173,7 +181,7 @@ From here you can create an email account.
 The default admin user is also setup you use Django's admin panel available
 at [http://localhost:8087/admin/](http://localhost:8087/admin/).
 
-You may also need create a subscription plan, which can be done at [http://localhost:8087/admin/subscription/plan/add/](http://localhost:8087/admin/subscription/plan/add/).
+You may also need create a subscription plan, which can be done at [http://localhost:8087/admin/subscription/plan/add/](http://localhost:8087/admin/subscription/plan/add/). A product may also need to be added if the app is not synced with the paddle sandbox. 
 
 ### Stalwart
 
