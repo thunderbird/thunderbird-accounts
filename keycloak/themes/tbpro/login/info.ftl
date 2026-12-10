@@ -8,10 +8,10 @@
         actionText: '',
         // <#else>
           // <#if pageRedirectUri?has_content>
-          actionUrl: '${pageRedirectUri}',
+          actionUrl: '${pageRedirectUri?js_string?no_esc}',
           actionText: '${kcSanitize(msg("backToApplication"))?no_esc}',
           // <#elseif actionUri?has_content>
-          actionUrl: '${actionUri}',
+          actionUrl: '${actionUri?js_string?no_esc}',
           actionText: '${kcSanitize(msg("proceedWithAction"))?no_esc}',
           // <#elseif (client.baseUrl)?has_content>
           actionUrl: '${client.baseUrl}',
