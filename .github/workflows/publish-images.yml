@@ -24,6 +24,7 @@ jobs:
       accounts-changed: ${{ steps.check.outputs.accounts-changed }}
       keycloak-changed: ${{ steps.check.outputs.keycloak-changed }}
       version: ${{ steps.read-version.outputs.value }}
+      l10n-revision: ${{ steps.resolve-l10n.outputs.revision }}
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
 
@@ -64,6 +65,24 @@ jobs:
               - 'scripts/entry-keycloak.sh'
               - 'scripts/apply-cli-config.sh'
               - 'scripts/PgAdvisoryLockRun.java'
+              - 'scripts/prepare-locales.mjs'
+
+      - name: Resolve thundermail-l10n main
+        id: resolve-l10n
+        if: >-
+          github.event_name == 'workflow_dispatch' ||
+          steps.check.outputs.accounts-changed == 'true' ||
+          steps.check.outputs.keycloak-changed == 'true'
+        run: |
+          set -euo pipefail
+          ref=$(git ls-remote --exit-code https://github.com/thunderbird/thundermail-l10n.git refs/heads/main)
+          revision=${ref%%$'\t'*}
+          if [[ ! "$revision" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Could not resolve the thundermail-l10n main revision."
+            exit 1
+          fi
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+          echo "thundermail-l10n revision: $revision" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Get version from pyproject.toml
         id: read-version
@@ -83,6 +102,7 @@ jobs:
       image: ghcr.io/thunderbird/thunderbird-accounts
       dockerfile: Dockerfile
       version: ${{ needs.detect-changes.outputs.version }}
+      l10n-revision: ${{ needs.detect-changes.outputs.l10n-revision }}
       artifact-prefix: accounts
 
   keycloak:
@@ -95,4 +115,5 @@ jobs:
       image: ghcr.io/thunderbird/thunderbird-accounts-keycloak
       dockerfile: Dockerfile.keycloak
       version: ${{ needs.detect-changes.outputs.version }}
+      l10n-revision: ${{ needs.detect-changes.outputs.l10n-revision }}
       artifact-prefix: keycloak

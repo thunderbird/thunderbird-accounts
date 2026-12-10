@@ -75,3 +75,9 @@ coverage/*
 # Local-only docker compose override (auto-loaded) and the locally-built MFA provider jar.
 docker-compose.override.yml
 keycloak/providers/
+
+# Catalogs generated from thundermail-l10n.
+/assets/app/vue/locales/generated.json
+/src/thunderbird_accounts/locale/*/LC_MESSAGES/django.mo
+/keycloak/themes/tbpro/login/messages/messages_*.properties
+!/keycloak/themes/tbpro/login/messages/messages_en.properties

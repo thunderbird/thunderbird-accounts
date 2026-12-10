@@ -5,39 +5,42 @@ import { defaultLocale } from '@/utils';
 // language source files
 import en from '@/locales/en.json';
 
-const messages = {
-  en, // English
-};
+const catalogs = import.meta.glob<Record<string, typeof en>>('../locales/generated.json', {
+  eager: true,
+  import: 'default',
+});
+const messages = { en, ...catalogs['../locales/generated.json'] };
+const locales = Object.keys(messages);
+const locale =
+  [defaultLocale(), ...navigator.languages]
+    .map((language: string) => language.split('-')[0].toLowerCase())
+    .find((language) => locales.includes(language)) ?? 'en';
 
-const datetimeFormats = {
-  en: {
-    long: {
-      year: 'numeric' as const,
-      month: 'long' as const,
-      day: 'numeric' as const,
-    },
+const dateFormat = {
+  long: {
+    year: 'numeric' as const,
+    month: 'long' as const,
+    day: 'numeric' as const,
   },
 };
 
-const numberFormats = {
-  en: {
-    currency: {
-      style: 'currency' as const,
-      currency: 'USD',
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 2,
-    },
+const numberFormat = {
+  currency: {
+    style: 'currency' as const,
+    currency: 'USD',
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
   },
 };
 
 const instance = createI18n({
   legacy: false,
   globalInjection: true,
-  locale: defaultLocale(),
+  locale,
   fallbackLocale: 'en',
   messages,
-  datetimeFormats,
-  numberFormats,
+  datetimeFormats: Object.fromEntries(locales.map((language) => [language, dateFormat])),
+  numberFormats: Object.fromEntries(locales.map((language) => [language, numberFormat])),
 });
 
 export default instance;

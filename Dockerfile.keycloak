@@ -10,9 +10,13 @@ WORKDIR /app/
 COPY package.json /app/package.json
 COPY package-lock.json /app/package-lock.json
 COPY keycloak/themes/. /app/keycloak/themes/.
+COPY scripts/prepare-locales.mjs /app/scripts/prepare-locales.mjs
 
 RUN npm install
 RUN npm run build-theme
+
+ARG L10N_REVISION
+RUN if [ -n "$L10N_REVISION" ]; then node scripts/prepare-locales.mjs keycloak --revision "$L10N_REVISION"; fi
 
 # Remove the build files
 RUN rm -rf /app/keycloak/assets/*
@@ -52,6 +56,9 @@ COPY --chown=keycloak:keycloak keycloak/providers/keycloak-mfa-rest.jar /opt/key
 # referenced stage, so a `release` build never needs the local jar present and vice versa.
 # (MFA_JAR_MODE is declared as a global ARG at the top of this file.)
 FROM mfa-${MFA_JAR_MODE}
+
+ARG L10N_REVISION
+LABEL org.thunderbird.thundermail-l10n.revision=${L10N_REVISION}
 
 # Load in our dev setup
 COPY --chown=keycloak:keycloak keycloak/data/import /opt/keycloak/data/import
