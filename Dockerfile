@@ -1,3 +1,5 @@
+FROM ghcr.io/astral-sh/uv:0.13.13@sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af AS uv
+
 FROM python:3.13-trixie
 #
 # Dockerfile for Thunderbird Accounts
@@ -19,12 +21,14 @@ ENV IN_CONTAINER=True
 
 # Upgrade the OS, 
 RUN apt update && \
-    apt install -y cron npm curl && \
+    apt install -y cron npm curl tini && \
     apt install -y postgresql && \
     apt install -y gettext && \
     apt-get clean && \
     mkdir scripts && \
-    pip --no-cache install --upgrade pip uv
+    pip --no-cache install --upgrade pip
+
+COPY --from=uv /uv /uvx /bin/
 
 RUN mkdir -p /app/data && \
     curl -fsSL "${GEOIP_CITY_MMDB_GZ_URL}" -o /app/data/dbip-city-lite.mmdb.gz && \
@@ -65,4 +69,4 @@ RUN rm -rf ./keycloak/*
 RUN rm -rf ./assets/*
 
 EXPOSE 8087
-ENTRYPOINT ["./scripts/entry.sh"]
+ENTRYPOINT ["tini", "--", "./scripts/entry.sh"]
