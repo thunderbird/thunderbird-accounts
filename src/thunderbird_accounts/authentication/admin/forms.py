@@ -180,7 +180,7 @@ class CustomUserChangeForm(CustomUserFormBase):
                 username=username,
                 email=self.cleaned_data.get('recovery_email'),
                 timezone=self.cleaned_data.get('timezone'),
-                locale=self.cleaned_data.get('language'),
+                locale=self.cleaned_data.get('language') if 'language' in self.changed_data else None,
                 first_name=(self.cleaned_data.get('first_name') or '').strip(),
                 last_name=(self.cleaned_data.get('last_name') or '').strip(),
             )

@@ -231,9 +231,7 @@ class DisplayNameApiTestCase(TestCase):
         mock_mail_client_cls.return_value.update_individual.assert_called_once_with(
             self.primary_email, full_name='New Name'
         )
-        mock_keycloak_cls.return_value.update_user.assert_called_once_with(
-            '1234', first_name='New Name', last_name='', locale=self.user.language
-        )
+        mock_keycloak_cls.return_value.update_user.assert_called_once_with('1234', first_name='New Name', last_name='')
         self.user.refresh_from_db()
         self.assertEqual(self.user.display_name, 'New Name')
         self.assertEqual(self.user.first_name, 'New Name')

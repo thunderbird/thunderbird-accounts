@@ -380,7 +380,7 @@ class KeycloakClient:
                 lambda x: x[1] is not None,
                 {
                     'zoneinfo': timezone,
-                    'locale': locale or 'en',
+                    'locale': locale or None,
                 }.items(),
             )
         )
@@ -443,7 +443,7 @@ class KeycloakClient:
                     'email': backup_email,
                     'emailVerified': verified_email,
                     'firstName': name,
-                    'attributes': {'zoneinfo': timezone, 'locale': 'en'},
+                    'attributes': {'zoneinfo': timezone},
                     'credentials': credentials,
                     'enabled': True,
                 },

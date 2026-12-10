@@ -13,6 +13,7 @@ from requests import Response
 from thunderbird_accounts.authentication.admin.actions import admin_reset_totp_credentials
 from thunderbird_accounts.authentication.admin import CustomUserAdmin
 from thunderbird_accounts.authentication.admin.actions import admin_backfill_recovery_email
+from thunderbird_accounts.authentication.admin.forms import CustomUserChangeForm
 from thunderbird_accounts.authentication.clients import RequestMethods
 from thunderbird_accounts.authentication.models import User
 from thunderbird_accounts.mail import tasks as mail_tasks
@@ -21,6 +22,35 @@ from thunderbird_accounts.mail.models import Account, Domain, Email
 from thunderbird_accounts.core.tests.utils import build_keycloak_success_response
 
 FAKE_OIDC_UUID = '39a7b5e8-7a64-45e3-acf1-ca7d314bfcec'
+
+
+class AdminChangeUserLocaleTestCase(TestCase):
+    @patch('thunderbird_accounts.authentication.admin.forms.KeycloakClient')
+    def test_syncs_language_only_when_changed(self, mock_keycloak):
+        user = User.objects.create_user(
+            username=f'user@{settings.PRIMARY_EMAIL_DOMAIN}',
+            recovery_email='user@example.org',
+            oidc_id=FAKE_OIDC_UUID,
+        )
+        form_data = {
+            'username': user.username,
+            'recovery_email': user.recovery_email,
+            'last_used_email': user.recovery_email,
+            'oidc_id': user.oidc_id,
+            'first_name': 'Updated name',
+            'display_name': 'Updated name',
+            'avatar_url': 'https://example.org/avatar.png',
+            'timezone': user.timezone,
+            'password': user.password,
+            'date_joined': user.date_joined,
+        }
+        for language, expected_locale in [('en', None), ('de', 'de')]:
+            with self.subTest(language=language):
+                user.language = User.UserLanguageType.ENGLISH
+                form = CustomUserChangeForm({**form_data, 'language': language}, instance=user)
+
+                self.assertTrue(form.is_valid(), form.errors)
+                self.assertEqual(mock_keycloak.return_value.update_user.call_args.kwargs['locale'], expected_locale)
 
 
 @patch('thunderbird_accounts.authentication.clients.KeycloakClient.request')
