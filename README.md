@@ -173,7 +173,7 @@ From here you can create an email account.
 The default admin user is also setup you use Django's admin panel available
 at [http://localhost:8087/admin/](http://localhost:8087/admin/).
 
-You may also need create a subscription plan, which can be done at [http://localhost:8087/admin/subscription/plan/add/](http://localhost:8087/admin/subscription/plan/add/).
+If local Paddle setup is not configured, you may need to create a product [http://localhost:8087/admin/subscription/product/add](http://localhost:8087/admin/subscription/product/add/) and an associated subscription plan [http://localhost:8087/admin/subscription/plan/add/](http://localhost:8087/admin/subscription/plan/add/).
 
 ### Stalwart
 
