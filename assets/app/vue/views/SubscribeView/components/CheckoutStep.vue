@@ -23,7 +23,7 @@ const initCurrencyFormatter = (code: string) => {
 };
 
 const DEFAULT_PAYMENT_TYPE = 'card';
-// Paddle.js emits this when a payment modal is closed without paying; @paddle/paddle-js 1.6 has no constant for it.
+// Paddle.js emits this when the Apple Pay modal is closed without paying; @paddle/paddle-js 1.6 has no constant for it.
 const CHECKOUT_PAYMENT_DISMISSED = 'checkout.payment.dismissed';
 const SHORT_WAIT_MS = 2500;
 
