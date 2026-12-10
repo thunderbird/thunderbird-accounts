@@ -26,7 +26,9 @@ describe('AccountLanguage', () => {
   it.each([[null, 'fr', 'fr'], ['fr', '', null]])(
     'saves the selected preference when starting with %s',
     async (initial, selection, expected) => {
-      const reload = vi.spyOn(window.location, 'reload').mockImplementation(() => {});
+      const syncUrl = 'https://keycloak.example.org/authorize?prompt=none';
+      vi.mocked(setAccountLanguage).mockResolvedValue(syncUrl);
+      const replace = vi.spyOn(window.location, 'replace').mockImplementation(() => {});
       const wrapper = mountSelector(initial);
       const select = wrapper.get('select');
       const save = wrapper.get('button[type="submit"]');
@@ -41,10 +43,23 @@ describe('AccountLanguage', () => {
       await flushPromises();
 
       expect(setAccountLanguage).toHaveBeenCalledExactlyOnceWith(expected);
-      expect(reload).toHaveBeenCalledOnce();
+      expect(replace).toHaveBeenCalledExactlyOnceWith(syncUrl);
       wrapper.unmount();
     },
   );
+
+  it('reloads when the saved preference has no cookie sync URL', async () => {
+    const reload = vi.spyOn(window.location, 'reload').mockImplementation(() => {});
+    vi.mocked(setAccountLanguage).mockResolvedValue(null);
+    const wrapper = mountSelector('fr');
+
+    await wrapper.get('select').setValue('');
+    await wrapper.get('button[type="submit"]').trigger('click');
+    await flushPromises();
+
+    expect(reload).toHaveBeenCalledOnce();
+    wrapper.unmount();
+  });
 
   it('keeps the selected value and allows retry after a save fails', async () => {
     vi.mocked(setAccountLanguage).mockRejectedValue(new Error('request failed'));

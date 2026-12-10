@@ -13,7 +13,7 @@ from django.core.cache import cache
 from django.core.exceptions import SuspiciousOperation
 import jwt
 import requests
-from urllib.parse import quote
+from urllib.parse import parse_qs, quote, urlsplit
 from django.test import Client as RequestClient, override_settings
 from rest_framework.test import APITestCase, APIClient
 
@@ -47,13 +47,29 @@ class AccountLanguageTestCase(APITestCase):
         self.assertEqual(response.headers['Content-Language'], 'ja')
         self.assertEqual(response.wsgi_request.account_language, 'ja')
 
+    @override_settings(
+        OIDC_RP_CLIENT_ID='accounts', OIDC_OP_AUTHORIZATION_ENDPOINT='https://keycloak.example.org/authorize'
+    )
     @patch('thunderbird_accounts.authentication.api.KeycloakClient.set_user_locale')
     def test_saving_applies_immediately_and_clearing_uses_the_browser(self, set_user_locale):
         self.login('ja')
         for locale, expected_language in [('en', 'en'), (None, 'fr')]:
             with self.subTest(locale=locale):
                 response = self.client.post(self.url, {'locale': locale}, content_type='application/json')
-                self.assertEqual(response.status_code, 204)
+                self.assertEqual(response.status_code, 200)
+                url = urlsplit(response.json()['locale_sync_url'])
+                self.assertEqual(url._replace(query='').geturl(), settings.OIDC_OP_AUTHORIZATION_ENDPOINT)
+                self.assertEqual(
+                    parse_qs(url.query),
+                    {
+                        'client_id': ['accounts'],
+                        'redirect_uri': ['http://testserver/oidc/callback/'],
+                        'response_type': ['none'],
+                        'response_mode': ['fragment'],
+                        'scope': ['openid'],
+                        'prompt': ['none'],
+                    },
+                )
                 set_user_locale.assert_called_with(self.user.oidc_id, locale)
                 self.assertEqual(self.client.session[ACCOUNT_LOCALE_SESSION_KEY], locale)
 

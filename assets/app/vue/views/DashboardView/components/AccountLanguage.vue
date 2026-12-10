@@ -21,8 +21,12 @@ const save = async () => {
   saving.value = true;
   saveFailed.value = false;
   try {
-    await setAccountLanguage(selectedLanguage.value || null);
-    window.location.reload();
+    const syncUrl = await setAccountLanguage(selectedLanguage.value || null);
+    if (syncUrl) {
+      window.location.replace(syncUrl);
+    } else {
+      window.location.reload();
+    }
   } catch {
     saveFailed.value = true;
     saving.value = false;

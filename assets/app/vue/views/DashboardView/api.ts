@@ -87,7 +87,7 @@ export const setDisplayName = async (displayName: string): Promise<SettingsApiRe
   return await response.value.json();
 };
 
-export const setAccountLanguage = async (locale: string | null): Promise<void> => {
+export const setAccountLanguage = async (locale: string | null): Promise<string | null> => {
   const { response } = await useAuthFetch('/api/v1/auth/language/', {
     method: 'POST',
     headers: {
@@ -100,6 +100,10 @@ export const setAccountLanguage = async (locale: string | null): Promise<void> =
   if (!response.value.ok) {
     throw new Error(`HTTP ${response.value.status}`);
   }
+  if (response.value.status === 204) {
+    return null;
+  }
+  return (await response.value.json()).locale_sync_url ?? null;
 };
 
 export const getSubscriptionPlanInfo = async () => {

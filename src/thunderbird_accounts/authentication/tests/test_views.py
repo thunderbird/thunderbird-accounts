@@ -1,17 +1,38 @@
 from unittest.mock import patch
 
 from django.conf import settings
+from django.contrib.auth import SESSION_KEY
 from django.contrib.auth.models import Permission
 from django.contrib.messages import get_messages
 from django.test import Client as RequestClient, TestCase
 from django.urls import reverse
 from django.utils.crypto import get_random_string
 
+from thunderbird_accounts.authentication.middleware import ACCOUNT_LOCALE_SESSION_KEY
 from thunderbird_accounts.authentication.models import AllowListEntry, User
 from thunderbird_accounts.core.tests.utils import oidc_force_login
 
 
 class RecoverableOIDCAuthenticationCallbackViewTestCase(TestCase):
+    @patch('mozilla_django_oidc.views.auth.authenticate')
+    def test_language_sync_keeps_the_session_on_success_and_expiry(self, authenticate_mock):
+        user = User.objects.create(username='locale@example.com', oidc_id='user-oidc-id')
+        oidc_force_login(self.client, user)
+        session = self.client.session
+        session[ACCOUNT_LOCALE_SESSION_KEY] = None
+        session.save()
+
+        callback = reverse('oidc_authentication_callback')
+        for fragment in ('#session_state=keycloak-session', '#error=login_required'):
+            with self.subTest(fragment=fragment):
+                response = self.client.get(callback + fragment)
+
+                self.assertEqual(response.status_code, 302)
+                self.assertEqual(response.headers['Location'], '/dashboard#')
+                self.assertEqual(self.client.session[SESSION_KEY], str(user.pk))
+                self.assertIsNone(self.client.session[ACCOUNT_LOCALE_SESSION_KEY])
+        authenticate_mock.assert_not_called()
+
     @patch('mozilla_django_oidc.views.auth.authenticate')
     def test_success_replaces_callback_history_with_destination(self, authenticate_mock):
         user = User.objects.create(

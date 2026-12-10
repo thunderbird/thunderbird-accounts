@@ -4,11 +4,12 @@ from thunderbird_accounts.mail.utils import validate_email
 from thunderbird_accounts.mail.exceptions import EmailNotValidError
 from thunderbird_accounts.authentication.permissions import CanCreateTestAllowListEntries
 from enum import StrEnum
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 import logging
 
 import requests
 from django.conf import settings
+from django.urls import reverse
 from thunderbird_accounts.authentication.rest_authentication import ActiveUserOIDCAuthentication
 from rest_framework.authentication import SessionAuthentication
 from rest_framework.throttling import UserRateThrottle
@@ -101,7 +102,18 @@ def set_account_language(request: Request):
         return Response({'error': _('Could not save your language preference.')}, status=502)
 
     request.session[ACCOUNT_LOCALE_SESSION_KEY] = locale
-    return Response(status=204)
+    params = urlencode(
+        {
+            'client_id': settings.OIDC_RP_CLIENT_ID,
+            'redirect_uri': request.build_absolute_uri(reverse('oidc_authentication_callback')),
+            'response_type': 'none',
+            # Keep errors out of the login callback's query during a rolling deploy.
+            'response_mode': 'fragment',
+            'scope': 'openid',
+            'prompt': 'none',
+        }
+    )
+    return Response({'locale_sync_url': f'{settings.OIDC_OP_AUTHORIZATION_ENDPOINT}?{params}'})
 
 
 @api_view(['GET'])
