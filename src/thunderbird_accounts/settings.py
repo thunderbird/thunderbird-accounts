@@ -595,6 +595,7 @@ CELERY_PATIENT_TASK_MAX_RETRIES = int(os.getenv('CELERY_PATIENT_TASK_MAX_RETRIES
 CELERY_TASK_DEFAULT_QUEUE = 'celery'
 CELERY_CRITICAL_QUEUE = 'critical'
 CELERY_LOW_QUEUE = 'low'
+# false sends new tasks to the default queue; tasks already on critical or low, including retries, stay there.
 CELERY_TASK_ROUTING = os.getenv('CELERY_TASK_ROUTING', 'true').lower() == 'true'
 CELERY_CRITICAL_TASKS = (
     'thunderbird_accounts.subscription.tasks.paddle_transaction_event',
@@ -618,10 +619,13 @@ CELERY_TASK_ROUTES = (
     else {}
 )
 # Exchange and routing key must match Celery's defaults or messages already on "celery" are stranded.
+# Workers consume all three unless the celery CLI reads a comma-separated subset from CELERY_WORKER_QUEUES.
 CELERY_TASK_QUEUES = tuple(
     Queue(name, Exchange(name), routing_key=name)
     for name in (CELERY_TASK_DEFAULT_QUEUE, CELERY_CRITICAL_QUEUE, CELERY_LOW_QUEUE)
 )
+# Messages a worker reserves per process on top of the tasks it is running. 1 leaves the rest in the broker,
+# where another worker can take them, instead of queued behind a slow task.
 CELERY_WORKER_PREFETCH_MULTIPLIER = max(1, int(os.getenv('CELERY_WORKER_PREFETCH_MULTIPLIER', '1')))
 CELERY_WORKER_CONCURRENCY = (
     int(os.getenv('CELERY_WORKER_CONCURRENCY')) if os.getenv('CELERY_WORKER_CONCURRENCY') else None

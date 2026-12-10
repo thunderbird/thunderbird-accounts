@@ -54,73 +54,31 @@ these base classes:
 Queues
 ======
 
-Tasks run on the default ``celery`` queue unless ``CELERY_TASK_ROUTES`` in ``settings.py`` sends
-them elsewhere:
+We have ``low`` and ``critical`` priority queues as well as the default ``celery`` queue.
+Separating queues by priority helps high-priority tasks complete in a timely manner. See
+``CELERY_TASK_ROUTES`` in ``settings.py`` for which tasks go to which queue.
 
- - ``critical``: Paddle webhook processing (``paddle_transaction_event``,
-   ``paddle_subscription_event``, ``paddle_product_event``), the activation steps it triggers
-   (``create_stalwart_account``, ``grant_mail_access_role``), ``dev_only_paddle_fake_webhook`` and
-   ``report_queue_depths``. Routing is by task name, so admin bulk actions that enqueue
-   ``create_stalwart_account`` also land here.
- - ``low``: telemetry (``process_stalwart_events``, ``poll_keycloak_events``).
+Exactly one worker deployment runs beat; set ``TBA_CELERY_BEAT=no`` on the others (see
+``scripts/entry.sh``).
 
-A worker started without ``--queues`` consumes all three queues and takes turns between them.
-A backlog on one queue then delays a task on another by about one running task per hop, not by
-the whole backlog. For reserved capacity, run a deployment per queue with
-``CELERY_WORKER_QUEUES`` set to that queue, and remove the queue from the other deployments'
-``CELERY_WORKER_QUEUES`` so their busy processes stop reserving its tasks. Exactly one worker
-deployment runs beat; set ``TBA_CELERY_BEAT=no`` on the others (see ``scripts/entry.sh``).
-
-Settings, all read from the environment:
-
- - ``CELERY_TASK_ROUTING``: ``false`` stops routing new tasks to ``critical`` and ``low``. Retries
-   of tasks already on those queues stay there. Only ``true`` (any case) turns routing on; it is
-   the default.
- - ``CELERY_WORKER_QUEUES``: comma-separated queues a worker consumes, read by the ``celery``
-   command itself. Unset consumes all of them.
- - ``CELERY_WORKER_CONCURRENCY``: worker processes. Unset uses the node's CPU count, so set it
-   explicitly in deployments.
- - ``CELERY_WORKER_PREFETCH_MULTIPLIER``: messages each process reserves ahead. Defaults to ``1``.
- - ``CELERY_QUEUE_DEPTH_REPORT_SECONDS``: interval of the queue depth report. Defaults to ``60``.
- - ``TBA_CELERY_BEAT``: ``no`` starts the worker without the embedded beat scheduler. Any other
-   value, or unset, runs beat.
-
-Rolling out and back
---------------------
-
-Workers from before these queues existed only consume ``celery``. Roll out the worker deployment
-before, or together with, the web deployment, or tasks routed by new web pods wait until a new
-worker is up.
-
-To roll back to such an image:
-
-1. Set ``CELERY_TASK_ROUTING=false`` on the web and worker deployments and wait for both rollouts.
-2. Wait until ``critical`` and ``low`` report depth 0 and ``celery inspect scheduled`` and
-   ``celery inspect reserved`` list no tasks from them. Retries hold their message until their ETA,
-   so depth 0 alone is not enough.
-3. Roll back the image. Afterwards, move anything left on ``critical`` or ``low`` to ``celery``
-   (for example with ``LMOVE`` in the broker's Redis DB).
+For Celery related settings, grep ``settings.py`` for ``CELERY``.
 
 Queue monitoring
 ----------------
 
-Tasks published by this version log
-``[celery-queue-wait] task=<name> queue=<queue> wait_seconds=<float>`` when they start. The wait
-is measured from publish time, or from the ETA for retries and countdowns. ``report_queue_depths``
-runs on ``critical`` every 60 s and logs ``[celery-queue-depth] queue=<queue> depth=<int>`` for each
-queue. The depth counts waiting messages only, not those a worker has reserved or is holding for a
-future ETA.
+Each task logs its queue wait when it starts. The wait is measured from publish time, or from the
+ETA for retries and countdowns. ``report_queue_depths`` runs every 60 seconds and logs how many
+messages are waiting in each queue. The lines are meant for log-based alerting:
 
-These lines are meant for log-based alerting:
+.. code-block:: text
 
- - Alert on ``wait_seconds`` for ``queue=critical``; the depth report itself produces one such line
-   a minute, so it doubles as a heartbeat.
- - Alert on missing depth lines, treating no data as alerting. They stop when no worker picks up
-   the report within 60 s (it expires), when beat is down, or when the broker is down. One stuck
-   worker among several does not stop them. After an unclean loss of the pod holding the beat lock
-   (``CELERY_REDBEAT_LOCK_TIMEOUT``, 330 s), reports pause for up to that long, so keep the window
-   longer than that.
- - An expired report logs ``Discarding revoked task: thunderbird_accounts.celery.tasks.report_queue_depths``.
+  [celery-queue-wait] task=<name> queue=<queue> wait_seconds=<float>
+  [celery-queue-depth] queue=<queue> depth=<int>
+
+Useful alerts:
+
+ - The wait seconds for the ``critical`` queue.
+ - Missing depth log entries, signaling stuck workers or a stopped beat.
 
 Using a task
 ===============
