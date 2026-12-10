@@ -312,7 +312,12 @@ class PaddleTransactionCompleteCase(TestCase):
                 response = self._post_completed_with_payment_type(payment_type)
                 self.assertEqual(response.status_code, 200)
                 self.assertTemplateUsed(response, 'close_window.html')
-                self.assertContains(response, "window.location.replace('/subscribe')")
+                content = response.content.decode()
+                self.assertIn('window.close();', content)
+                self.assertIn('}, 500);', content)
+                self.assertLess(content.index('window.close();'), content.index('setTimeout('))
+                self.assertLess(content.index('setTimeout('), content.index("window.location.replace('/subscribe')"))
+                self.assertIn('if (!window.closed)', content)
 
     @override_settings(IS_DEV=False)
     def test_non_popup_payment_types_redirect(self):
@@ -328,6 +333,9 @@ class PaddleTransactionCompleteCase(TestCase):
             'PayPal',
             'paypal-foo',
             'xpix',
+            'mbway',
+            'kakaopay',
+            ' paypal',
             123,
             ['paypal'],
         ]
@@ -339,12 +347,21 @@ class PaddleTransactionCompleteCase(TestCase):
 
     @override_settings(IS_DEV=False)
     def test_popup_payment_type_redirects_when_transaction_is_not_doneish(self):
-        response = self._post_completed_with_payment_type('south-korea-local-card', Transaction.StatusValues.READY)
+        statuses = [
+            Transaction.StatusValues.DRAFT,
+            Transaction.StatusValues.READY,
+            Transaction.StatusValues.BILLED,
+            Transaction.StatusValues.CANCELED,
+            Transaction.StatusValues.PAST_DUE,
+        ]
+        for tx_status in statuses:
+            with self.subTest(tx_status=tx_status):
+                response = self._post_completed_with_payment_type('south-korea-local-card', tx_status)
 
-        self.assertEqual(response.status_code, 302)
-        self.assertEqual(response.url, '/subscribe')
-        self.user.refresh_from_db()
-        self.assertFalse(self.user.is_awaiting_payment_verification)
+                self.assertEqual(response.status_code, 302)
+                self.assertEqual(response.url, '/subscribe')
+                self.user.refresh_from_db()
+                self.assertFalse(self.user.is_awaiting_payment_verification)
 
 
 class ActiveSubscriptionRequiredViewTestCase(TestCase):
