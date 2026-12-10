@@ -13,6 +13,9 @@ declare global {
       userEmail?: string;
       userFullName?: string;
       userDisplayName?: string;
+      language?: string;
+      accountLanguage?: string | null;
+      accountLanguageChoices?: Record<string, string>;
       username?: string;
       connectionInfo?: {
         'SMTP': {'HOST': string, 'PORT': number, 'TLS': boolean},

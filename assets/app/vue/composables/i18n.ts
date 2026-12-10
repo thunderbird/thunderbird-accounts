@@ -1,6 +1,5 @@
 // init localization
 import { createI18n } from 'vue-i18n';
-import { defaultLocale } from '@/utils';
 
 // language source files
 import en from '@/locales/en.json';
@@ -12,9 +11,9 @@ const catalogs = import.meta.glob<Record<string, typeof en>>('../locales/generat
 const messages = { en, ...catalogs['../locales/generated.json'] };
 const locales = Object.keys(messages);
 const locale =
-  [defaultLocale(), ...navigator.languages]
-    .map((language: string) => language.split('-')[0].toLowerCase())
-    .find((language) => locales.includes(language)) ?? 'en';
+  [window._page?.language, ...navigator.languages]
+    .map((language) => language?.split('-')[0].toLowerCase())
+    .find((language) => language && locales.includes(language)) ?? 'en';
 
 const dateFormat = {
   long: {

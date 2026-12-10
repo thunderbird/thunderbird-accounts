@@ -189,6 +189,7 @@ MIDDLEWARE = [
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     #'mozilla_django_oidc.middleware.SessionRefresh',
     'thunderbird_accounts.authentication.middleware.OIDCRefreshSession',
+    'thunderbird_accounts.authentication.middleware.AccountLocaleMiddleware',
     'waffle.middleware.WaffleMiddleware',
     # This should be last
     'thunderbird_accounts.mail.middleware.FixMissingArchivesFolderMiddleware',
@@ -794,6 +795,9 @@ WAFFLE_FLAG_SEND_STORAGE = 'send-storage'
 
 # Custom domains revamp. Verifying a custom domain runs as a background task and emails the user the result.
 WAFFLE_FLAG_CUSTOM_DOMAINS_REVAMP = 'custom-domains-revamp'
+
+# Allow users to set their preferred language from the Accounts dashboard.
+WAFFLE_FLAG_ACCOUNT_LANGUAGE = 'account-language'
 
 # How long a queued custom domain verification blocks another one for the same domain.
 CUSTOM_DOMAIN_VERIFICATION_LOCK_SECONDS = int(os.getenv('CUSTOM_DOMAIN_VERIFICATION_LOCK_SECONDS', 300))

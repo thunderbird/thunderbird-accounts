@@ -4,6 +4,7 @@ import ThunderbirdApps from '@/components/ThunderbirdApps.vue';
 import WelcomeHeader from './components/WelcomeHeader.vue';
 import GetStartedWithThundermail from './components/GetStartedWithThundermail.vue';
 import AccountCard from './components/AccountCard.vue';
+import AccountLanguage from './components/AccountLanguage.vue';
 import AccountDeletionCard from './components/AccountDeletionCard.vue';
 import YourCurrentSubscription from './components/YourCurrentSubscription.vue';
 import { PADDLE_TRANSACTION_STORAGE_KEY } from '@/defines';
@@ -12,6 +13,7 @@ import { PADDLE_TRANSACTION_STORAGE_KEY } from '@/defines';
 window.localStorage?.removeItem(PADDLE_TRANSACTION_STORAGE_KEY);
 
 const isGetStartedPinned = ref(true);
+const showAccountLanguage = Object.keys(window._page?.accountLanguageChoices ?? {}).length > 0;
 </script>
 
 <script lang="ts">
@@ -28,6 +30,7 @@ export default {
       <div class="dashboard-view-cards">
         <div id="get-started-pinned-slot" class="teleport-target" />
         <account-card />
+        <account-language v-if="showAccountLanguage" />
         <account-deletion-card />
         <div id="get-started-unpinned-slot" class="teleport-target" />
       </div>

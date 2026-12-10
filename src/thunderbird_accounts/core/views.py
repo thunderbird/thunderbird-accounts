@@ -194,6 +194,9 @@ def home(request: HttpRequest):
             'userFullName': request.user.get_full_name() if request.user.is_authenticated else None,
             'username': request.user.username if request.user.is_authenticated else None,
             'userDisplayName': user_display_name,
+            'language': getattr(request, 'LANGUAGE_CODE', None),
+            'accountLanguage': getattr(request, 'account_language', None),
+            'accountLanguageChoices': getattr(request, 'account_language_choices', {}),
         },
         'pageLoadData',
     )

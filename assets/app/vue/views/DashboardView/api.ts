@@ -87,6 +87,21 @@ export const setDisplayName = async (displayName: string): Promise<SettingsApiRe
   return await response.value.json();
 };
 
+export const setAccountLanguage = async (locale: string | null): Promise<void> => {
+  const { response } = await useAuthFetch('/api/v1/auth/language/', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-CSRFToken': window._page.csrfToken,
+    },
+    body: JSON.stringify({ locale }),
+  });
+
+  if (!response.value.ok) {
+    throw new Error(`HTTP ${response.value.status}`);
+  }
+};
+
 export const getSubscriptionPlanInfo = async () => {
   const { response } = await useAuthFetch('/api/v1/subscription/plan/info/', {
     method: 'POST',
