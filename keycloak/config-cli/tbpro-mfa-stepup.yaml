@@ -20,6 +20,10 @@
 # A missing role or scope evaluates to false, i.e. the gate is skipped.
 realm: tbpro
 
+# Enable the languages bundled with the tbpro login theme in existing realms.
+internationalizationEnabled: true
+supportedLocales: [de, en, fr, it, ja]
+
 # "Keep me signed in" sessions last 90 days (seconds). MFA_L1_LOA_MAX_AGE below must be
 # at least this value or remember-me users get re-prompted for their password much earlier.
 ssoSessionIdleTimeoutRememberMe: 7776000

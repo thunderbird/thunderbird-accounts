@@ -26,6 +26,10 @@ on:
         description: Semantic version (no leading v) published as the :v<version> tag.
         required: true
         type: string
+      l10n-revision:
+        description: Commit SHA of thundermail-l10n resolved by the publishing workflow.
+        required: true
+        type: string
       artifact-prefix:
         description: >-
           Unique prefix for this image's digest artifacts. Distinct images built
@@ -61,7 +65,16 @@ jobs:
     runs-on: ${{ matrix.runner }}
     env:
       IS_CI_AUTOMATION: "yes"
+      L10N_REVISION: ${{ inputs.l10n-revision }}
     steps:
+      - name: Validate thundermail-l10n revision
+        shell: bash
+        run: |
+          if [[ ! "$L10N_REVISION" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::l10n-revision must be a full thundermail-l10n commit SHA."
+            exit 1
+          fi
+
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
 
       - name: Log in to GHCR
@@ -92,6 +105,7 @@ jobs:
             -f "${{ inputs.dockerfile }}" \
             --platform "${{ matrix.platform }}" \
             --provenance=false \
+            --build-arg "L10N_REVISION=$L10N_REVISION" \
             --cache-from "type=gha,scope=${{ inputs.artifact-prefix }}-${{ matrix.arch }}" \
             --cache-to "type=gha,mode=max,scope=${{ inputs.artifact-prefix }}-${{ matrix.arch }}" \
             --output "type=image,name=${{ inputs.image }},push-by-digest=true,name-canonical=true,push=true" \
@@ -150,6 +164,7 @@ jobs:
           IMAGE: ${{ inputs.image }}
           VERSION: ${{ inputs.version }}
           SHA: ${{ github.sha }}
+          L10N_REVISION: ${{ inputs.l10n-revision }}
         run: |
           # imagetools create references digests already in GHCR, so nothing is
           # rebuilt or re-pushed here -- it only writes the manifest list, under
@@ -161,6 +176,7 @@ jobs:
           done
           docker buildx imagetools create \
             --annotation="index:org.opencontainers.image.revision=${SHA}" \
+            --annotation="index:org.thunderbird.thundermail-l10n.revision=${L10N_REVISION}" \
             -t "${IMAGE}:${SHA}" \
             -t "${IMAGE}:v${VERSION}" \
             -t "${IMAGE}:latest" \
