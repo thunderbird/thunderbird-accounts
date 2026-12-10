@@ -31,8 +31,9 @@ describe('AccountLanguage', () => {
       const select = wrapper.get('select');
       const save = wrapper.get('button[type="submit"]');
 
-      expect(wrapper.get('h2').text()).toBe('Language');
-      expect(select.attributes('aria-label')).toBe('Language');
+      expect(wrapper.get('h2').text()).toBe('Display language');
+      expect(select.attributes('aria-label')).toBe('Display language');
+      expect(select.get('option[value=""]').text()).toBe('Use browser settings');
       expect(select.element.value).toBe(initial ?? '');
       expect(save.element.hasAttribute('disabled')).toBe(true);
       await select.setValue(selection);
