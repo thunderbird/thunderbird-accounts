@@ -624,8 +624,8 @@ CELERY_TASK_QUEUES = tuple(
     Queue(name, Exchange(name), routing_key=name)
     for name in (CELERY_TASK_DEFAULT_QUEUE, CELERY_CRITICAL_QUEUE, CELERY_LOW_QUEUE)
 )
-# Messages a worker reserves per process on top of the tasks it is running. 1 leaves the rest in the broker,
-# where another worker can take them, instead of queued behind a slow task.
+# Messages a worker reserves per process on top of the tasks it is running. 1 keeps at most one task per
+# process waiting behind a slow task and leaves the rest in the broker for other workers.
 CELERY_WORKER_PREFETCH_MULTIPLIER = max(1, int(os.getenv('CELERY_WORKER_PREFETCH_MULTIPLIER', '1')))
 CELERY_WORKER_CONCURRENCY = (
     int(os.getenv('CELERY_WORKER_CONCURRENCY')) if os.getenv('CELERY_WORKER_CONCURRENCY') else None

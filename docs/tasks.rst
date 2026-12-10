@@ -67,18 +67,22 @@ Queue monitoring
 ----------------
 
 Each task logs its queue wait when it starts. The wait is measured from publish time, or from the
-ETA for retries and countdowns. ``report_queue_depths`` runs every 60 seconds and logs how many
-messages are waiting in each queue. The lines are meant for log-based alerting:
+ETA for retries and countdowns. ``report_queue_depths`` runs on the ``critical`` queue every minute by
+default and logs how many messages are waiting in each queue. If no worker starts it before the next
+one is due, it expires unrun. The lines are meant for log-based alerting:
 
 .. code-block:: text
 
   [celery-queue-wait] task=<name> queue=<queue> wait_seconds=<float>
   [celery-queue-depth] queue=<queue> depth=<int>
+  Discarding revoked task: thunderbird_accounts.celery.tasks.report_queue_depths[<id>]
 
 Useful alerts:
 
  - The wait seconds for the ``critical`` queue.
- - Missing depth log entries, signaling stuck workers or a stopped beat.
+ - Missing depth log entries or repeated discards, signaling that no worker is taking ``critical``
+   tasks, beat is stopped, or the broker is down. After the pod holding the beat lock dies, reports
+   can pause for up to ``CELERY_REDBEAT_LOCK_TIMEOUT`` (330 s).
 
 Using a task
 ===============
