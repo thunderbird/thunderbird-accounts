@@ -10,11 +10,11 @@ WORKDIR /app/
 COPY package.json /app/package.json
 COPY package-lock.json /app/package-lock.json
 COPY keycloak/themes/. /app/keycloak/themes/.
-COPY scripts/prepare-locales.mjs /app/scripts/prepare-locales.mjs
 
 RUN npm install
 RUN npm run build-theme
 
+COPY scripts/prepare-locales.mjs /app/scripts/prepare-locales.mjs
 ARG L10N_REVISION
 RUN if [ -n "$L10N_REVISION" ]; then node scripts/prepare-locales.mjs keycloak --revision "$L10N_REVISION"; fi
 

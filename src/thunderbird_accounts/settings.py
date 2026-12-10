@@ -502,14 +502,20 @@ FRONTEND_EVENTS = ['accounts.sign-up.support', 'accounts.sign-up.error', 'accoun
 # https://docs.djangoproject.com/en/5.1/topics/i18n/
 
 LANGUAGE_CODE = 'en'
+LOCALE_DIR = Path(__file__).resolve().parent / 'locale'
+LOCALE_PATHS = [LOCALE_DIR]
+
 LANGUAGES = [
-    ('en', 'English'),
-    ('de', 'Deutsch'),
-    ('fr', 'Français'),
-    ('it', 'Italiano'),
-    ('ja', '日本語'),
+    (code, name)
+    for code, name in (
+        ('en', 'English'),
+        ('de', 'Deutsch'),
+        ('fr', 'Français'),
+        ('it', 'Italiano'),
+        ('ja', '日本語'),
+    )
+    if code == LANGUAGE_CODE or (LOCALE_DIR / code / 'LC_MESSAGES' / 'django.mo').is_file()
 ]
-LOCALE_PATHS = [Path(__file__).resolve().parent / 'locale']
 
 # Default language in accounts (todo: merge with language_code)
 DEFAULT_LANGUAGE = 'en'
