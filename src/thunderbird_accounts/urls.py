@@ -72,6 +72,7 @@ urlpatterns = [
     path('api/v1/token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
     path('api/v1/token/verify/', TokenVerifyView.as_view(), name='token_verify'),
     path('api/v1/auth/get-profile/', get_user_profile, name='api_get_profile'),
+    path('api/v1/auth/language/', auth_api.set_account_language, name='api_set_account_language'),
     path('api/v1/auth/get-active-sessions/', get_active_sessions, name='api_get_active_sessions'),
     path('api/v1/auth/get-connected-apps/', get_connected_apps, name='api_get_connected_apps'),
     path('api/v1/auth/revoke-connected-app/', revoke_connected_app, name='api_revoke_connected_app'),

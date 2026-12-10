@@ -69,6 +69,8 @@
         "notSet": "Not set",
         "displayName": "Display name",
         "newDisplayName": "New display name",
+        "language": "Display language",
+        "useBrowserLanguage": "Use browser settings",
         "save": "Save",
         "saving": "Saving...",
         "cancel": "Cancel",

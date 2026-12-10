@@ -339,6 +339,19 @@ class KeycloakClient:
 
         return True
 
+    def set_user_locale(self, oidc_id: str, locale: str | None) -> None:
+        user = self.get_user(oidc_id).json()
+        attributes = dict(user.get('attributes') or {})
+        if locale is None:
+            attributes.pop('locale', None)
+        else:
+            attributes['locale'] = [locale]
+
+        # Keycloak replaces profile fields omitted from an attributes update.
+        profile = {key: user[key] for key in ('username', 'email', 'firstName', 'lastName') if key in user}
+        profile['attributes'] = attributes
+        self.request(f'users/{oidc_id}', RequestMethods.PUT, json_data=profile)
+
     def update_user(
         self,
         oidc_id: str,

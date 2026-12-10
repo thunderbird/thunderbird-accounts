@@ -16,6 +16,7 @@ from django.test import TestCase, RequestFactory
 
 
 from thunderbird_accounts.authentication.middleware import (
+    ACCOUNT_LOCALE_SESSION_KEY,
     AccountsOIDCBackend,
     refresh_user_access_token,
     OIDCRefreshSession,
@@ -45,12 +46,13 @@ class RefreshUserAccessTokenTestCase(TestCase):
         mock_post.return_value = MagicMock(
             json=MagicMock(return_value={'access_token': 'new-access', 'refresh_token': 'new-refresh'})
         )
-        request = self._request(oidc_refresh_token='old-refresh')
+        request = self._request(oidc_refresh_token='old-refresh', account_locale=None)
 
         self.assertEqual(refresh_user_access_token(request), 'new-access')
         # The rotated pair is persisted so the next request reuses it.
         self.assertEqual(request.session['oidc_access_token'], 'new-access')
         self.assertEqual(request.session['oidc_refresh_token'], 'new-refresh')
+        self.assertNotIn(ACCOUNT_LOCALE_SESSION_KEY, request.session)
 
     def test_returns_none_without_refresh_token(self):
         self.assertIsNone(refresh_user_access_token(self._request()))

@@ -11,6 +11,22 @@ OIDC_ID = 'd0e5c511-c78e-48be-a9ff-b7d3d8562ce4'
 ROLE = {'id': 'role-uuid', 'name': 'thundermail-access'}
 
 
+class KeycloakClientLocaleTestCase(SimpleTestCase):
+    @patch.object(KeycloakClient, 'request')
+    def test_updates_only_the_locale_attribute(self, request):
+        profile = {'username': 'user@example.com', 'email': 'recovery@example.net', 'firstName': 'Thunderbird'}
+        user = {**profile, 'attributes': {'zoneinfo': ['UTC'], 'locale': ['de']}, 'enabled': True}
+        request.return_value = build_keycloak_success_response(user)
+
+        for locale, attributes in [('fr', {'zoneinfo': ['UTC'], 'locale': ['fr']}), (None, {'zoneinfo': ['UTC']})]:
+            with self.subTest(locale=locale):
+                KeycloakClient().set_user_locale(OIDC_ID, locale)
+
+                request.assert_called_with(
+                    f'users/{OIDC_ID}', RequestMethods.PUT, json_data={**profile, 'attributes': attributes}
+                )
+
+
 def _http_error(status_code: int) -> requests.HTTPError:
     response = requests.Response()
     response.status_code = status_code

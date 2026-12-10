@@ -5,6 +5,7 @@ from django.urls import reverse
 from json import JSONDecodeError
 from unittest.mock import MagicMock, call, patch
 from waffle.models import Flag
+from waffle.testutils import override_flag
 import uuid
 
 from django.conf import settings
@@ -12,14 +13,103 @@ from django.core.cache import cache
 from django.core.exceptions import SuspiciousOperation
 import jwt
 import requests
-from urllib.parse import quote
+from urllib.parse import parse_qs, quote, urlsplit
 from django.test import Client as RequestClient, override_settings
 from rest_framework.test import APITestCase, APIClient
 
 from thunderbird_accounts.authentication.exceptions import ImportUserError
+from thunderbird_accounts.authentication.middleware import ACCOUNT_LOCALE_SESSION_KEY, OIDC_ACCESS_TOKEN_KEY
 from thunderbird_accounts.authentication.models import User
 from thunderbird_accounts.mail.models import Account, Email
 from thunderbird_accounts.authentication.models import AllowListEntry
+
+
+@override_settings(LANGUAGES=[('en', 'English'), ('fr', 'Français'), ('ja', '日本語')])
+@override_flag(settings.WAFFLE_FLAG_ACCOUNT_LANGUAGE, active=True)
+class AccountLanguageTestCase(APITestCase):
+    def setUp(self):
+        self.client = RequestClient()
+        self.url = reverse('api_set_account_language')
+        self.user = User.objects.create_user(username='locale@example.com', oidc_id=str(uuid.uuid4()))
+
+    def login(self, locale=None):
+        oidc_force_login(self.client, self.user)
+        claims = {'sub': self.user.oidc_id}
+        if locale is not None:
+            claims['locale'] = locale
+        session = self.client.session
+        session[OIDC_ACCESS_TOKEN_KEY] = jwt.encode(claims, 'test-key-at-least-thirty-two-bytes', algorithm='HS256')
+        session.save()
+
+    def test_signed_in_language_uses_the_keycloak_claim(self):
+        self.login('ja')
+        response = self.client.get(self.url, headers={'Accept-Language': 'fr-FR'})
+        self.assertEqual(response.headers['Content-Language'], 'ja')
+        self.assertEqual(response.wsgi_request.account_language, 'ja')
+
+    @override_settings(
+        OIDC_RP_CLIENT_ID='accounts', OIDC_OP_AUTHORIZATION_ENDPOINT='https://keycloak.example.org/authorize'
+    )
+    @patch('thunderbird_accounts.authentication.api.KeycloakClient.set_user_locale')
+    def test_saving_applies_immediately_and_clearing_uses_the_browser(self, set_user_locale):
+        self.login('ja')
+        for locale, expected_language in [('en', 'en'), (None, 'fr')]:
+            with self.subTest(locale=locale):
+                response = self.client.post(self.url, {'locale': locale}, content_type='application/json')
+                self.assertEqual(response.status_code, 200)
+                url = urlsplit(response.json()['locale_sync_url'])
+                self.assertEqual(url._replace(query='').geturl(), settings.OIDC_OP_AUTHORIZATION_ENDPOINT)
+                self.assertEqual(
+                    parse_qs(url.query),
+                    {
+                        'client_id': ['accounts'],
+                        'redirect_uri': ['http://testserver/oidc/callback/'],
+                        'response_type': ['none'],
+                        'response_mode': ['fragment'],
+                        'scope': ['openid'],
+                        'prompt': ['none'],
+                    },
+                )
+                set_user_locale.assert_called_with(self.user.oidc_id, locale)
+                self.assertEqual(self.client.session[ACCOUNT_LOCALE_SESSION_KEY], locale)
+
+                response = self.client.get(self.url, headers={'Accept-Language': 'fr-FR'})
+                self.assertEqual(response.headers['Content-Language'], expected_language)
+
+    @patch('thunderbird_accounts.authentication.api.KeycloakClient.set_user_locale')
+    def test_missing_and_unsupported_values_are_rejected(self, set_user_locale):
+        self.login('ja')
+        for body in ({}, {'locale': 'de'}, {'locale': ['ja']}, ['ja']):
+            with self.subTest(body=body):
+                self.assertEqual(self.client.post(self.url, body, content_type='application/json').status_code, 400)
+        set_user_locale.assert_not_called()
+        self.assertNotIn(ACCOUNT_LOCALE_SESSION_KEY, self.client.session)
+
+    @patch('thunderbird_accounts.authentication.api.sentry_sdk.capture_exception')
+    @patch('thunderbird_accounts.authentication.api.KeycloakClient.set_user_locale')
+    def test_failed_write_does_not_change_the_session(self, set_user_locale, _capture):
+        self.login('ja')
+        set_user_locale.side_effect = requests.ConnectionError()
+        response = self.client.post(self.url, {'locale': 'en'}, content_type='application/json')
+        self.assertEqual(response.status_code, 502)
+        self.assertNotIn(ACCOUNT_LOCALE_SESSION_KEY, self.client.session)
+
+    @patch('thunderbird_accounts.authentication.api.KeycloakClient.set_user_locale')
+    def test_endpoint_requires_authentication_and_the_feature_flag(self, set_user_locale):
+        data = {'locale': 'en'}
+        self.assertEqual(self.client.post(self.url, data, content_type='application/json').status_code, 403)
+        self.login()
+        with override_flag(settings.WAFFLE_FLAG_ACCOUNT_LANGUAGE, active=False):
+            self.assertEqual(self.client.post(self.url, data, content_type='application/json').status_code, 404)
+        set_user_locale.assert_not_called()
+
+    @patch('thunderbird_accounts.authentication.api.KeycloakClient.set_user_locale')
+    def test_endpoint_requires_csrf_token_for_a_signed_in_user(self, set_user_locale):
+        self.client = RequestClient(enforce_csrf_checks=True)
+        self.login()
+        response = self.client.post(self.url, {'locale': 'en'}, content_type='application/json')
+        self.assertEqual(response.status_code, 403)
+        set_user_locale.assert_not_called()
 
 
 @override_settings(USE_ALLOW_LIST=True)

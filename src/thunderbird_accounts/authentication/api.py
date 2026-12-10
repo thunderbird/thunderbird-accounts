@@ -4,11 +4,12 @@ from thunderbird_accounts.mail.utils import validate_email
 from thunderbird_accounts.mail.exceptions import EmailNotValidError
 from thunderbird_accounts.authentication.permissions import CanCreateTestAllowListEntries
 from enum import StrEnum
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 import logging
 
 import requests
 from django.conf import settings
+from django.urls import reverse
 from thunderbird_accounts.authentication.rest_authentication import ActiveUserOIDCAuthentication
 from rest_framework.authentication import SessionAuthentication
 from rest_framework.throttling import UserRateThrottle
@@ -17,9 +18,11 @@ import sentry_sdk
 from waffle.views import waffle_json
 
 from thunderbird_accounts.authentication.exceptions import (
+    GetUserError,
     InvalidDomainError,
     ImportUserError,
 )
+from thunderbird_accounts.authentication.middleware import ACCOUNT_LOCALE_SESSION_KEY
 from thunderbird_accounts.authentication.mfa_management import (
     MfaManagementError,
     MfaManagementService,
@@ -76,6 +79,41 @@ def get_user_profile(request: Request):
     if not request.user:
         raise NotAuthenticated()
     return Response(UserProfileSerializer(request.user).data)
+
+
+@api_view(['POST'])
+@authentication_classes([SessionAuthentication])
+@permission_classes([IsAuthenticated])
+def set_account_language(request: Request):
+    languages = getattr(request, 'account_language_choices', {})
+    if not languages:
+        raise NotFound()
+
+    if not isinstance(request.data, dict) or 'locale' not in request.data:
+        raise ValidationError({'locale': _('This field is required.')})
+    locale = request.data['locale']
+    if locale is not None and (not isinstance(locale, str) or locale not in languages):
+        raise ValidationError({'locale': _('Select an available language.')})
+
+    try:
+        KeycloakClient().set_user_locale(request.user.oidc_id, locale)
+    except (GetUserError, requests.exceptions.RequestException) as exc:
+        sentry_sdk.capture_exception(exc)
+        return Response({'error': _('Could not save your language preference.')}, status=502)
+
+    request.session[ACCOUNT_LOCALE_SESSION_KEY] = locale
+    params = urlencode(
+        {
+            'client_id': settings.OIDC_RP_CLIENT_ID,
+            'redirect_uri': request.build_absolute_uri(reverse('oidc_authentication_callback')),
+            'response_type': 'none',
+            # Keep cookie sync errors out of the login callback's query.
+            'response_mode': 'fragment',
+            'scope': 'openid',
+            'prompt': 'none',
+        }
+    )
+    return Response({'locale_sync_url': f'{settings.OIDC_OP_AUTHORIZATION_ENDPOINT}?{params}'})
 
 
 @api_view(['GET'])

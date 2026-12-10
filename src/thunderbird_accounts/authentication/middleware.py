@@ -20,7 +20,8 @@ from django.conf import settings
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, SuspiciousOperation
 from django.http import HttpRequest, JsonResponse, HttpResponseRedirect, HttpResponseForbidden, HttpResponse
-from django.utils.translation import gettext_lazy as _
+from django.utils.deprecation import MiddlewareMixin
+from django.utils.translation import activate, gettext_lazy as _
 from mozilla_django_oidc.auth import OIDCAuthenticationBackend
 from sentry_sdk import capture_exception
 
@@ -39,6 +40,7 @@ OIDC_ID_TOKEN_EXP_KEY = 'oidc_id_token_expiration'
 OIDC_ACCESS_TOKEN_KEY = 'oidc_access_token'
 OIDC_ID_TOKEN_KEY = 'oidc_id_token'
 OIDC_REFRESH_TOKEN_KEY = 'oidc_refresh_token'
+ACCOUNT_LOCALE_SESSION_KEY = 'account_locale'
 EXIT_STATE_KEY = '__exit_state'
 
 
@@ -77,6 +79,8 @@ def store_tokens(request, access_token, id_token, refresh_token):
     and take in refresh_token
     """
     if import_from_settings('OIDC_STORE_ACCESS_TOKEN', False):
+        if request.session.get(OIDC_ACCESS_TOKEN_KEY) != access_token:
+            request.session.pop(ACCOUNT_LOCALE_SESSION_KEY, None)
         request.session[OIDC_ACCESS_TOKEN_KEY] = access_token
 
     if import_from_settings('OIDC_STORE_ID_TOKEN', False):
@@ -345,6 +349,38 @@ class AccountsOIDCBackend(OIDCAuthenticationBackend):
             return None
 
         return users.first()
+
+
+class AccountLocaleMiddleware(MiddlewareMixin):
+    def process_request(self, request):
+        if (
+            not request.user.is_authenticated
+            or not request.user.oidc_id
+            or not waffle.flag_is_active(request, settings.WAFFLE_FLAG_ACCOUNT_LANGUAGE)
+        ):
+            return
+
+        request.account_language_choices = dict(settings.LANGUAGES)
+        locale = self._preferred_locale(request)
+        if isinstance(locale, str) and locale in request.account_language_choices:
+            request.account_language = locale
+            request.LANGUAGE_CODE = locale
+            activate(locale)
+
+    @staticmethod
+    def _preferred_locale(request):
+        if ACCOUNT_LOCALE_SESSION_KEY in request.session:
+            return request.session[ACCOUNT_LOCALE_SESSION_KEY]
+        token = request.session.get(OIDC_ACCESS_TOKEN_KEY)
+        if token:
+            try:
+                # The server's OIDC session already authenticated this token.
+                claims = jwt.decode(token, options={'verify_signature': False})
+            except jwt.PyJWTError:
+                return None
+            if claims.get('sub') == request.user.oidc_id:
+                return claims.get('locale')
+        return None
 
 
 class OIDCRefreshSession(SessionRefresh):
