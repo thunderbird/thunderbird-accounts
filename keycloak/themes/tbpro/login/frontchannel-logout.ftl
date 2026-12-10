@@ -20,7 +20,7 @@
             <script>
                 function readystatechange(event) {
                     if (document.readyState=='complete') {
-                        window.location.replace('${logout.logoutRedirectUri}');
+                        window.location.replace('${logout.logoutRedirectUri?js_string?no_esc}');
                     }
                 }
                 document.addEventListener('readystatechange', readystatechange);

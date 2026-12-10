@@ -48,7 +48,7 @@ Turning the notice on or off
    notice stays until it is deleted.
 
 The same overrides can be set through the admin REST API with an access token for a master-realm client that can
-manage the ``tbpro`` realm:
+manage the ``tbpro`` realm and has the ``kc-admin-api`` client scope (required from Keycloak 26.8.2):
 
 .. code-block:: shell
 
