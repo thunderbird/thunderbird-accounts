@@ -5,6 +5,8 @@ import { NoticeBar, NoticeBarTypes, PrimaryButton, SelectInput } from '@thunderb
 import CardContainer from '@/components/CardContainer.vue';
 import { setAccountLanguage } from '../api';
 
+const COOKIE_SYNC_TIMEOUT_MS = 3_000;
+
 const { t } = useI18n();
 const savedLanguage = window._page.accountLanguage ?? '';
 const selectedLanguage = ref(savedLanguage);
@@ -23,10 +25,17 @@ const save = async () => {
   try {
     const syncUrl = await setAccountLanguage(selectedLanguage.value || null);
     if (syncUrl) {
-      window.location.replace(syncUrl);
-    } else {
-      window.location.reload();
+      try {
+        await fetch(syncUrl, {
+          credentials: 'include',
+          mode: 'no-cors',
+          signal: AbortSignal.timeout(COOKIE_SYNC_TIMEOUT_MS),
+        });
+      } catch {
+        // The language preference is already saved if cookie sync fails.
+      }
     }
+    window.location.reload();
   } catch {
     saveFailed.value = true;
     saving.value = false;

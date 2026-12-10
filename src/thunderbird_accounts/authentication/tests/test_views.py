@@ -15,22 +15,19 @@ from thunderbird_accounts.core.tests.utils import oidc_force_login
 
 class RecoverableOIDCAuthenticationCallbackViewTestCase(TestCase):
     @patch('mozilla_django_oidc.views.auth.authenticate')
-    def test_language_sync_keeps_the_session_on_success_and_expiry(self, authenticate_mock):
+    def test_language_sync_callback_keeps_the_session(self, authenticate_mock):
         user = User.objects.create(username='locale@example.com', oidc_id='user-oidc-id')
         oidc_force_login(self.client, user)
         session = self.client.session
         session[ACCOUNT_LOCALE_SESSION_KEY] = None
         session.save()
 
-        callback = reverse('oidc_authentication_callback')
-        for fragment in ('#session_state=keycloak-session', '#error=login_required'):
-            with self.subTest(fragment=fragment):
-                response = self.client.get(callback + fragment)
+        # Both successful and failed cookie sync responses carry browser-only fragments.
+        response = self.client.get(reverse('oidc_authentication_callback'))
 
-                self.assertEqual(response.status_code, 302)
-                self.assertEqual(response.headers['Location'], '/dashboard#')
-                self.assertEqual(self.client.session[SESSION_KEY], str(user.pk))
-                self.assertIsNone(self.client.session[ACCOUNT_LOCALE_SESSION_KEY])
+        self.assertRedirects(response, '/', fetch_redirect_response=False)
+        self.assertEqual(self.client.session[SESSION_KEY], str(user.pk))
+        self.assertIsNone(self.client.session[ACCOUNT_LOCALE_SESSION_KEY])
         authenticate_mock.assert_not_called()
 
     @patch('mozilla_django_oidc.views.auth.authenticate')

@@ -107,7 +107,7 @@ def set_account_language(request: Request):
             'client_id': settings.OIDC_RP_CLIENT_ID,
             'redirect_uri': request.build_absolute_uri(reverse('oidc_authentication_callback')),
             'response_type': 'none',
-            # Keep errors out of the login callback's query during a rolling deploy.
+            # Keep cookie sync errors out of the login callback's query.
             'response_mode': 'fragment',
             'scope': 'openid',
             'prompt': 'none',

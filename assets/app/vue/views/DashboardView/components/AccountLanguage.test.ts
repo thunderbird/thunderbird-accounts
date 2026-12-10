@@ -28,7 +28,8 @@ describe('AccountLanguage', () => {
     async (initial, selection, expected) => {
       const syncUrl = 'https://keycloak.example.org/authorize?prompt=none';
       vi.mocked(setAccountLanguage).mockResolvedValue(syncUrl);
-      const replace = vi.spyOn(window.location, 'replace').mockImplementation(() => {});
+      const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response());
+      const reload = vi.spyOn(window.location, 'reload').mockImplementation(() => {});
       const wrapper = mountSelector(initial);
       const select = wrapper.get('select');
       const save = wrapper.get('button[type="submit"]');
@@ -43,7 +44,12 @@ describe('AccountLanguage', () => {
       await flushPromises();
 
       expect(setAccountLanguage).toHaveBeenCalledExactlyOnceWith(expected);
-      expect(replace).toHaveBeenCalledExactlyOnceWith(syncUrl);
+      expect(fetch).toHaveBeenCalledExactlyOnceWith(syncUrl, {
+        credentials: 'include',
+        mode: 'no-cors',
+        signal: expect.any(AbortSignal),
+      });
+      expect(reload).toHaveBeenCalledOnce();
       wrapper.unmount();
     },
   );
@@ -58,6 +64,21 @@ describe('AccountLanguage', () => {
     await flushPromises();
 
     expect(reload).toHaveBeenCalledOnce();
+    wrapper.unmount();
+  });
+
+  it('reloads after saving even when the Keycloak request fails', async () => {
+    vi.mocked(setAccountLanguage).mockResolvedValue('https://keycloak.example.org/authorize?prompt=none');
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('request failed'));
+    const reload = vi.spyOn(window.location, 'reload').mockImplementation(() => {});
+    const wrapper = mountSelector('fr');
+
+    await wrapper.get('select').setValue('');
+    await wrapper.get('button[type="submit"]').trigger('click');
+    await flushPromises();
+
+    expect(reload).toHaveBeenCalledOnce();
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false);
     wrapper.unmount();
   });
 

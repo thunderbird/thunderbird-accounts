@@ -49,10 +49,6 @@ class RecoverableOIDCAuthenticationCallbackView(OIDCAuthenticationCallbackView):
 
     # The parent class will dispatch GET handling here.
     def get(self, request):
-        if not request.GET and request.user.is_authenticated:
-            # An empty fragment drops the cookie sync result from the dashboard URL.
-            return HttpResponseRedirect('/dashboard#')
-
         state = request.GET.get('state')
         if (
             request.GET.get('code')
