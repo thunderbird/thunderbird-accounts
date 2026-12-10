@@ -8,6 +8,14 @@ then publishes the combined manifest under the commit SHA, `v<version>`, and
 shared `latest` tags without creating a draft release. On `main`, a rebuild
 can also replace the SHA tag used by an existing draft.
 
+Each publishing run resolves `thundermail-l10n/main` once and uses that
+revision for every image and architecture it builds. The workflow summary shows
+the SHA. Image labels and manifest annotations record it as
+`org.thunderbird.thundermail-l10n.revision`.
+Merge catalog changes before publishing the images. A missing catalog or a
+failed download fails the affected build. Stage and production receive the
+catalogs already bundled in the promoted images.
+
 After a successful push run publishes at least one image, `draft-release.yml`
 creates a GitHub draft release pinned to that push commit. It assigns the next
 `r-NNNN` number above existing releases and tags. When only one image changes,

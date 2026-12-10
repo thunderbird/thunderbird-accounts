@@ -49,6 +49,11 @@ COPY src/thunderbird_accounts ./src/thunderbird_accounts/
 COPY static ./static/
 COPY templates ./templates/
 
+# Bundle the catalogs before building the Python package and the Vite app.
+ARG L10N_REVISION
+LABEL org.thunderbird.thundermail-l10n.revision=${L10N_REVISION}
+RUN if [ -n "$L10N_REVISION" ]; then node scripts/prepare-locales.mjs accounts --revision "$L10N_REVISION"; fi
+
 # Install our package dependencies, with cli
 RUN uv sync --extra cli --extra subscription && \
     npm install && npm cache clean --force && \

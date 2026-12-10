@@ -214,6 +214,30 @@ Additionally, you can access a simple user management portal under the tbpro rea
 at [http://keycloak:8999/realms/tbpro/account](http://keycloak:8999/realms/tbpro/account). Since this within the tbpro
 realm you can login to any account you created for accounts including admin@example.org.
 
+## Testing translations locally
+
+The German, French, Italian, and Japanese catalogs for Accounts and the Keycloak
+`tbpro` login theme live in [thundermail-l10n](https://github.com/thunderbird/thundermail-l10n).
+From the Accounts checkout, import the catalogs from a local checkout of that
+repository. The script needs Node.js and, for Accounts, GNU gettext (`msgfmt`).
+
+```sh
+node scripts/prepare-locales.mjs accounts /path/to/thundermail-l10n
+node scripts/prepare-locales.mjs keycloak /path/to/thundermail-l10n
+```
+
+Restart Accounts, Vite, and Keycloak after importing. Set your browser's
+preferred language and open `/contact` to check Vue. To check Django, open
+`/admin/login/` and check the page language and the translated “Thunderbird
+Accounts Admin Panel” heading. To check Keycloak, open a fresh login session in
+that language and check the sign-in and password-reset pages. The local Compose stack
+mounts the generated catalogs and theme from the checkout. For an existing local
+realm without config-cli credentials, enable German, French, Italian, and
+Japanese in the `tbpro` realm's localization settings.
+
+To test a container build with a particular catalog revision, pass the full
+`thundermail-l10n` commit SHA as `--build-arg L10N_REVISION=<sha>` to `docker build`.
+
 ## Legal Documents
 
 Legal documents (Terms of Service, Privacy Policy) are stored as markdown source files under

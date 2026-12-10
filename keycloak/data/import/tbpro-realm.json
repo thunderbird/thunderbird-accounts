@@ -1698,7 +1698,7 @@
     } ]
   },
   "internationalizationEnabled" : true,
-  "supportedLocales" : [ "de", "en" ],
+  "supportedLocales" : [ "de", "en", "fr", "it", "ja" ],
   "defaultLocale" : "en",
   "authenticationFlows" : [ {
     "id" : "afc6f645-22c0-482c-9ac0-defb1677ac13",

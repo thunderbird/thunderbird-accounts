@@ -1,2 +1,3 @@
 recursive-include static *
 recursive-include templates *
+recursive-include src/thunderbird_accounts/locale *.mo
