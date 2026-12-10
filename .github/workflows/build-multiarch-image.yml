@@ -49,11 +49,11 @@ jobs:
     runs-on: ${{ matrix.runner }}
     env:
       IS_CI_AUTOMATION: "yes"
-      L10N_REVISION: \${{ inputs.l10n-revision }}
+      L10N_REVISION: ${{ inputs.l10n-revision }}
     steps:
       - name: Validate thundermail-l10n revision
         id: validate-l10n
-        continue-on-error: \${{ inputs.artifact-prefix == 'empty-input' }}
+        continue-on-error: ${{ inputs.artifact-prefix == 'empty-input' }}
         shell: bash
         run: |
           if [[ ! "$L10N_REVISION" =~ ^[0-9a-f]{40}$ ]]; then
@@ -66,7 +66,7 @@ jobs:
       - name: Verify publishing rejects the empty catalog SHA
         if: inputs.artifact-prefix == 'empty-input'
         env:
-          VALIDATION_OUTCOME: \${{ steps.validate-l10n.outcome }}
+          VALIDATION_OUTCOME: ${{ steps.validate-l10n.outcome }}
         run: |
           test "$VALIDATION_OUTCOME" = failure
           echo "Publishing rejected the empty catalog SHA."
@@ -78,7 +78,6 @@ jobs:
       - name: Build image locally and verify provenance
         if: inputs.artifact-prefix != 'empty-input'
         env:
-          L10N_REVISION: ${{ inputs.l10n-revision }}
           TARGET: ${{ inputs.artifact-prefix }}
           PLATFORM: ${{ matrix.platform }}
           DOCKERFILE: ${{ inputs.dockerfile }}
