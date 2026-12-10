@@ -411,6 +411,14 @@ class KeycloakAccountClientTestCase(TestCase):
 @patch.object(KeycloakClient, 'request')
 @override_settings(ALLOWED_EMAIL_DOMAINS=['example.org'])
 class KeycloakClientImportUserTestCase(SimpleTestCase):
+    def test_import_does_not_set_a_locale(self, mock_request):
+        mock_request.return_value = build_keycloak_success_response(return_headers={'Location': f'/users/{OIDC_ID}'})
+
+        oidc_id = KeycloakClient().import_user('user@example.org', 'backup@example.com', timezone='UTC')
+
+        self.assertEqual(oidc_id, OIDC_ID)
+        self.assertEqual(mock_request.call_args.kwargs['json_data']['attributes'], {'zoneinfo': 'UTC'})
+
     def test_password_policy_rejection_is_parsed(self, mock_request):
         response = requests.Response()
         response.status_code = 400
@@ -425,6 +433,27 @@ class KeycloakClientImportUserTestCase(SimpleTestCase):
         self.assertTrue(ctx.exception.is_password_policy_error)
         self.assertEqual(ctx.exception.error_code, 'invalidPasswordMinLengthMessage')
         self.assertEqual(ctx.exception.error_desc, 'Invalid password: minimum length 12.')
+
+
+@patch.object(KeycloakClient, 'request')
+class KeycloakClientUpdateUserTestCase(SimpleTestCase):
+    def test_unrelated_update_preserves_the_locale_attribute(self, mock_request):
+        for attributes in ({}, {'locale': ['de']}):
+            with self.subTest(attributes=attributes):
+                mock_request.return_value = build_keycloak_success_response({'attributes': attributes})
+
+                KeycloakClient().update_user(OIDC_ID, enabled=False, timezone='UTC')
+
+                self.assertEqual(
+                    mock_request.call_args.kwargs['json_data']['attributes'], {**attributes, 'zoneinfo': 'UTC'}
+                )
+
+    def test_explicit_english_locale_updates_the_preference(self, mock_request):
+        mock_request.return_value = build_keycloak_success_response({'attributes': {'locale': ['de']}})
+
+        KeycloakClient().update_user(OIDC_ID, locale='en')
+
+        self.assertEqual(mock_request.call_args.kwargs['json_data']['attributes'], {'locale': 'en'})
 
 
 @patch('thunderbird_accounts.authentication.clients.sentry_sdk.capture_exception')

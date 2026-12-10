@@ -47,8 +47,7 @@ def set_display_name(user: User, display_name: str) -> None:
     # Stalwart names an identity after the account description, or the account's address when it has none.
     old_name = _stalwart_display_name(mail_client.get_account(primary_email)) or primary_email
 
-    # update_user resets the locale attribute unless it is passed.
-    KeycloakClient().update_user(user.oidc_id, first_name=display_name, last_name='', locale=user.language)
+    KeycloakClient().update_user(user.oidc_id, first_name=display_name, last_name='')
 
     mail_client.rename_identities(primary_email, old_name, display_name)
 
