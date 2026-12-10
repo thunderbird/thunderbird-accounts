@@ -272,7 +272,7 @@ def handle_paddle_webhook(request: Request):
 
 @login_required
 @require_http_methods(['POST'])
-@active_subscription_required(error_message='No active subscription found', status=404)
+@active_subscription_required(error_message=_('No active subscription found'), status=404)
 @inject_paddle
 def get_subscription_plan_info(request: Request, paddle: Client):
     """Returns the user's current subscription information including plan details, pricing, and features."""
@@ -281,19 +281,19 @@ def get_subscription_plan_info(request: Request, paddle: Client):
     subscription: Subscription = request.user.subscription_set.filter(status__in=Subscription.ENTITLED_STATUSES).first()
 
     if not subscription:
-        return JsonResponse({'success': False, 'error': 'No active subscription found'}, status=404)
+        return JsonResponse({'success': False, 'error': _('No active subscription found')}, status=404)
 
     # Get the subscription item (contains the product and price information)
     subscription_item = subscription.subscriptionitem_set.first()
 
     if not subscription_item or not subscription_item.product or not subscription_item.price:
-        return JsonResponse({'success': False, 'error': 'Subscription information incomplete'}, status=500)
+        return JsonResponse({'success': False, 'error': _('Subscription information incomplete')}, status=500)
 
     # Get the plan from the user
     plan = request.user.plan
 
     if not plan:
-        return JsonResponse({'success': False, 'error': 'Plan not found for user'}, status=500)
+        return JsonResponse({'success': False, 'error': _('Plan not found for user')}, status=500)
 
     price = subscription.current_billing_period_discounted_amount
     currency = subscription.current_billing_period_currency
@@ -314,10 +314,10 @@ def get_subscription_plan_info(request: Request, paddle: Client):
     except AccountNotFoundError:
         # Expected when the Stalwart account is gone but the user's session is still active (e.g. offboarding)
         logging.warning(f'Quota lookup failed, account not found: {request.user.stalwart_primary_email}')
-        return JsonResponse({'success': False, 'error': 'Subscription plan information not available.'}, status=404)
+        return JsonResponse({'success': False, 'error': _('Subscription plan information not available.')}, status=404)
     except Exception as e:
         logging.error(f'Error getting used quota: {e}')
-        return JsonResponse({'success': False, 'error': 'Error getting mail storage used quota'}, status=500)
+        return JsonResponse({'success': False, 'error': _('Error getting mail storage used quota')}, status=500)
 
     # Build the response
     subscription_info = {

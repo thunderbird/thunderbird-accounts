@@ -352,6 +352,16 @@ class ActiveSubscriptionRequiredViewTestCase(TestCase):
         self.assertEqual(response.status_code, 404)
         self.assertEqual(response.json(), {'success': False, 'error': 'No active subscription found'})
 
+    @patch('thunderbird_accounts.subscription.views._', return_value='Informations sur l’abonnement incomplètes')
+    def test_subscription_plan_info_translates_incomplete_subscription_error(self, translate):
+        self._create_active_subscription()
+
+        response = self.client.post(reverse('subscription_plan_info'), HTTP_ACCEPT='application/json')
+
+        translate.assert_called_once_with('Subscription information incomplete')
+        self.assertEqual(response.status_code, 500)
+        self.assertEqual(response.json(), {'success': False, 'error': translate.return_value})
+
     def test_subscription_plan_info_account_not_found(self):
         plan = Plan.objects.create(name='Test Plan')
         self.user.plan = plan
