@@ -32,6 +32,7 @@ vi.mock('@/composables/useFetch', () => ({
 vi.mock('../api', () => ({ checkPaymentStatus, saveCheckoutTransaction }));
 
 import CheckoutStep from './CheckoutStep.vue';
+import { PADDLE_TRANSACTION_STORAGE_KEY } from '@/defines';
 
 const checkoutEvent = (name: string, paymentType = 'card') => ({
   name,
@@ -172,7 +173,7 @@ describe('CheckoutStep payment status polling', () => {
       .mockResolvedValueOnce('pending');
     const wrapper = await mountCheckout();
     await fire('checkout.payment.initiated');
-    const notice = t('views.subscribe.paddleUnknownError');
+    const notice = t('views.subscribe.paymentStatus.connectivity');
 
     await vi.advanceTimersByTimeAsync(2500 + 3750);
     expect(wrapper.text()).not.toContain(notice);
@@ -217,13 +218,112 @@ describe('CheckoutStep payment status polling', () => {
     wrapper.unmount();
   });
 
-  it('stops polling when the payment fails', async () => {
+  it.each(['checkout.payment.failed', 'checkout.payment.error', 'checkout.payment.dismissed'])(
+    'stops polling on %s',
+    async (stopEvent) => {
+      const wrapper = await mountCheckout();
+      await fire('checkout.payment.initiated');
+      await paddleMock.eventCallback!({ name: stopEvent, data: null });
+      await vi.advanceTimersByTimeAsync(60000);
+
+      expect(checkPaymentStatus).not.toHaveBeenCalled();
+      wrapper.unmount();
+    }
+  );
+
+  it('does not show the time-out notice for a pop-up abandoned after a failed payment', async () => {
     const wrapper = await mountCheckout();
     await fire('checkout.payment.initiated');
     await fire('checkout.payment.failed');
+    await fire('checkout.payment.selected', 'paypal');
+    await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
+    await flushPromises();
+
+    expect(wrapper.text()).not.toContain(t('views.subscribe.paymentStatus.timedOut'));
+    wrapper.unmount();
+  });
+
+  it('clears the time-out notice when the user switches to card', async () => {
+    const wrapper = await mountCheckout();
+    await fire('checkout.payment.initiated');
+    await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
+    await flushPromises();
+    expect(wrapper.text()).toContain(t('views.subscribe.paymentStatus.timedOut'));
+
+    await fire('checkout.payment.selected', 'card');
+    await flushPromises();
+    expect(wrapper.text()).not.toContain(t('views.subscribe.paymentStatus.timedOut'));
+    wrapper.unmount();
+  });
+
+  it('clears the connectivity notice when the payment fails or polling stops', async () => {
+    checkPaymentStatus.mockResolvedValue('error');
+    const wrapper = await mountCheckout();
+    const notice = t('views.subscribe.paymentStatus.connectivity');
+    await fire('checkout.payment.initiated');
+    await vi.advanceTimersByTimeAsync(2500 + 3750 + 5625);
+    expect(wrapper.text()).toContain(notice);
+
+    await fire('checkout.payment.failed');
+    await flushPromises();
+    expect(wrapper.text()).not.toContain(notice);
+
+    await fire('checkout.payment.initiated');
+    await vi.advanceTimersByTimeAsync(2500 + 3750 + 5625);
+    expect(wrapper.text()).toContain(notice);
+    checkPaymentStatus.mockResolvedValue('session-lost');
+    await vi.advanceTimersByTimeAsync(8437.5);
+    expect(wrapper.text()).not.toContain(notice);
+    expect(wrapper.text()).toContain(t('views.subscribe.paymentStatus.checkStopped'));
+    wrapper.unmount();
+  });
+
+  it('polls a resumed transaction once the checkout loads', async () => {
+    const stored = new Map([[PADDLE_TRANSACTION_STORAGE_KEY, 'txn_123']]);
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: (key: string, value: string) => stored.set(key, value),
+      removeItem: (key: string) => stored.delete(key),
+    });
+    const wrapper = await mountCheckout();
+    await fire('checkout.loaded');
+    await vi.advanceTimersByTimeAsync(2500);
+
+    expect(checkPaymentStatus).toHaveBeenCalledTimes(1);
+    wrapper.unmount();
+  });
+
+  it('keeps a later stop when the save for an earlier start is still pending', async () => {
+    let resolveSave: (result: string) => void = () => {};
+    saveCheckoutTransaction.mockImplementationOnce(() => new Promise((resolve) => (resolveSave = resolve)));
+    const wrapper = await mountCheckout();
+    const initiated = fire('checkout.payment.initiated');
+    await fire('checkout.payment.failed');
+    resolveSave('saved');
+    await initiated;
     await vi.advanceTimersByTimeAsync(60000);
 
     expect(checkPaymentStatus).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it('sends the transaction only when its id or payment type changes', async () => {
+    const wrapper = await mountCheckout();
+    await paddleMock.eventCallback!({
+      ...checkoutEvent('checkout.loaded'),
+      data: { ...checkoutEvent('x').data, transaction_id: null },
+    });
+    expect(saveCheckoutTransaction).not.toHaveBeenCalled();
+
+    await fire('checkout.loaded');
+    await fire('checkout.customer.created');
+    await fire('checkout.payment.selected', 'card');
+    await fire('checkout.payment.selected', 'card');
+    expect(saveCheckoutTransaction).toHaveBeenCalledTimes(1);
+
+    await fire('checkout.payment.selected', 'paypal');
+    expect(saveCheckoutTransaction).toHaveBeenCalledTimes(2);
+    expect(saveCheckoutTransaction).toHaveBeenLastCalledWith('txn_123', 'paypal');
     wrapper.unmount();
   });
 
@@ -289,6 +389,60 @@ describe('CheckoutStep payment status polling', () => {
     expect(checkPaymentStatus).toHaveBeenCalledTimes(1);
     expect(wrapper.text()).toContain(t('views.subscribe.paymentStatus.checkStopped'));
     wrapper.unmount();
+  });
+
+  it('stops a running poll when saving the transaction loses the session', async () => {
+    const wrapper = await mountCheckout();
+    await fire('checkout.payment.selected', 'paypal');
+    saveCheckoutTransaction.mockResolvedValue('session-lost');
+    await fire('checkout.payment.selected', 'alipay');
+    await vi.advanceTimersByTimeAsync(60000);
+
+    expect(checkPaymentStatus).not.toHaveBeenCalled();
+    expect(wrapper.text()).toContain(t('views.subscribe.paymentStatus.checkStopped'));
+    wrapper.unmount();
+  });
+
+  it('does not restart after a resync if polling was stopped meanwhile', async () => {
+    let resolveSave: (result: string) => void = () => {};
+    checkPaymentStatus.mockResolvedValue('no-transaction');
+    const wrapper = await mountCheckout();
+    await fire('checkout.payment.selected', 'paypal');
+    saveCheckoutTransaction.mockImplementationOnce(() => new Promise((resolve) => (resolveSave = resolve)));
+    await vi.advanceTimersByTimeAsync(2500);
+    await fire('checkout.payment.selected', 'card');
+    resolveSave('saved');
+    await vi.advanceTimersByTimeAsync(60000);
+
+    expect(checkPaymentStatus).toHaveBeenCalledTimes(1);
+    wrapper.unmount();
+  });
+
+  it('does not restart after a resync that finishes after unmount', async () => {
+    let resolveSave: (result: string) => void = () => {};
+    checkPaymentStatus.mockResolvedValue('no-transaction');
+    const wrapper = await mountCheckout();
+    await fire('checkout.payment.initiated');
+    saveCheckoutTransaction.mockImplementationOnce(() => new Promise((resolve) => (resolveSave = resolve)));
+    await vi.advanceTimersByTimeAsync(2500);
+    wrapper.unmount();
+    resolveSave('saved');
+    await vi.advanceTimersByTimeAsync(60000);
+
+    expect(checkPaymentStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not reload after unmount', async () => {
+    const reload = vi.fn();
+    vi.stubGlobal('location', { ...window.location, reload });
+    checkPaymentStatus.mockResolvedValue('done');
+    const wrapper = await mountCheckout();
+    await fire('checkout.payment.initiated');
+    await vi.advanceTimersByTimeAsync(2500);
+    wrapper.unmount();
+    await vi.advanceTimersByTimeAsync(2500);
+
+    expect(reload).not.toHaveBeenCalled();
   });
 
   it('does not poll for events that arrive after unmount', async () => {

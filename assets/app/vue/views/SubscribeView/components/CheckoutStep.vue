@@ -23,6 +23,8 @@ const initCurrencyFormatter = (code: string) => {
 };
 
 const DEFAULT_PAYMENT_TYPE = 'card';
+// Paddle.js emits this when a payment modal is closed without paying; @paddle/paddle-js 1.6 has no constant for it.
+const CHECKOUT_PAYMENT_DISMISSED = 'checkout.payment.dismissed';
 const SHORT_WAIT_MS = 2500;
 
 // We don't need these to be reactive
@@ -37,6 +39,8 @@ let syncedPaymentType: string | null = null;
 let paymentSubmitted = false;
 let hasResyncedTransaction = false;
 let isUnmounted = false;
+// Bumped on every start or stop, so an awaited resync can tell whether polling was changed meanwhile.
+let pollingAttempt = 0;
 
 const storedTransactionId = useLocalStorage<string | null>(PADDLE_TRANSACTION_STORAGE_KEY, null);
 
@@ -89,8 +93,9 @@ const onPollStop = async (reason: PaymentStatusStopReason) => {
   }
   if (reason === 'no-transaction' && !hasResyncedTransaction) {
     hasResyncedTransaction = true;
+    const attempt = pollingAttempt;
     await syncTransaction();
-    if (!isUnmounted && pollStopReason.value !== 'session-lost') {
+    if (!isUnmounted && attempt === pollingAttempt && pollStopReason.value !== 'session-lost') {
       paymentStatusPoller.start();
     }
     return;
@@ -106,8 +111,8 @@ const onPollStop = async (reason: PaymentStatusStopReason) => {
  * Work-around for Paddle's checkout.completed event not working with PayPal checkouts, 
  * and their successUrl not working as intended...
  *
- * Polls is-done once a payment is submitted, and when we're doneish (paid or complete)
- * reloads the window to let the payment verification screen do their magic.
+ * Polls is-done once a payment is initiated or a pop-up payment method is selected. onPollStop reloads the
+ * window once the transaction is paid or completed, so the payment verification screen takes over.
  */
 const paymentStatusPoller = createPaymentStatusPoller({
   checkStatus: checkPaymentStatus,
@@ -121,6 +126,7 @@ const startPaymentStatusPolling = (submitted: boolean) => {
   if (isUnmounted || !transactionId || pollStopReason.value === 'session-lost') {
     return;
   }
+  pollingAttempt += 1;
   paymentSubmitted = paymentSubmitted || submitted;
   pollStopReason.value = null;
   hasResyncedTransaction = false;
@@ -128,6 +134,7 @@ const startPaymentStatusPolling = (submitted: boolean) => {
 };
 
 const stopPaymentStatusPolling = () => {
+  pollingAttempt += 1;
   paymentStatusPoller.stop();
   paymentSubmitted = false;
   pollConnectivityError.value = false;
@@ -193,7 +200,8 @@ const onPaddleEvent = async (evt: PaddleEventData) => {
 
   if (
     evt?.name == CheckoutEventNames.CHECKOUT_PAYMENT_FAILED ||
-    evt?.name == CheckoutEventNames.CHECKOUT_PAYMENT_ERROR
+    evt?.name == CheckoutEventNames.CHECKOUT_PAYMENT_ERROR ||
+    evt?.name == CHECKOUT_PAYMENT_DISMISSED
   ) {
     stopPaymentStatusPolling();
   }
@@ -229,10 +237,8 @@ const onPaddleEvent = async (evt: PaddleEventData) => {
       paymentType = data.payment.method_details.type;
     }
 
-    if (transactionId && (syncedTransactionId !== transactionId || syncedPaymentType !== paymentType)) {
-      await syncTransaction();
-    }
-
+    // Decide before awaiting the save, so a later event's start or stop is not overridden.
+    // The first check runs after the initial delay, and a missing session transaction is re-sent once.
     if (evt.name == CheckoutEventNames.CHECKOUT_PAYMENT_INITIATED) {
       startPaymentStatusPolling(true);
     } else if (evt.name == CheckoutEventNames.CHECKOUT_PAYMENT_SELECTED) {
@@ -241,6 +247,13 @@ const onPaddleEvent = async (evt: PaddleEventData) => {
       } else {
         stopPaymentStatusPolling();
       }
+    } else if (evt.name == CheckoutEventNames.CHECKOUT_LOADED && isResumingTransaction) {
+      // A resumed transaction may have a pop-up payment in progress from before the reload.
+      startPaymentStatusPolling(false);
+    }
+
+    if (transactionId && (syncedTransactionId !== transactionId || syncedPaymentType !== paymentType)) {
+      await syncTransaction();
     }
 
     currencyFormatter = initCurrencyFormatter(data.currency_code);
@@ -333,8 +346,11 @@ export default {
 <template>
   <div class="subscribe-view">
     <h2>{{ t('views.subscribe.title') }}</h2>
-    <notice-bar v-if="paddleUnknownError || pollConnectivityError" :type="NoticeBarTypes.Critical" role="alert">{{
+    <notice-bar v-if="paddleUnknownError" :type="NoticeBarTypes.Critical" role="alert">{{
       t('views.subscribe.paddleUnknownError')
+      }}</notice-bar>
+    <notice-bar v-else-if="pollConnectivityError" :type="NoticeBarTypes.Warning" role="alert">{{
+      t('views.subscribe.paymentStatus.connectivity')
       }}</notice-bar>
     <notice-bar v-if="pollStopReason === 'timed-out'" :type="NoticeBarTypes.Warning" role="alert">
       {{ t('views.subscribe.paymentStatus.timedOut') }}

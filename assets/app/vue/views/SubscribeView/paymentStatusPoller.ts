@@ -16,7 +16,8 @@ const TERMINAL_RESULTS: PaymentStatusResult[] = ['done', 'session-lost', 'no-tra
 /**
  * Polls the payment status with exponential backoff until it reaches a terminal result or the
  * total wait budget is used up. Polling pauses while the document is hidden; hidden time does not
- * count against the budget. start() always begins a fresh budget.
+ * count against the budget. start() always begins a fresh budget, and a check still in flight from
+ * before a start() or stop() is ignored.
  */
 export const createPaymentStatusPoller = ({
   checkStatus,
@@ -30,7 +31,11 @@ export const createPaymentStatusPoller = ({
 }: PaymentStatusPollerOptions): PaymentStatusPoller => {
   let running = false;
   let inFlight = false;
+  // Bumped by start() and stop() so a check still in flight from an earlier run is ignored.
+  let generation = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
+  let timerStartedAt = 0;
+  let timerWaitMs = 0;
   let delayMs = initialDelayMs;
   let waitedMs = 0;
   let consecutiveErrors = 0;
@@ -44,6 +49,8 @@ export const createPaymentStatusPoller = ({
 
   const teardown = () => {
     running = false;
+    generation += 1;
+    inFlight = false;
     clearTimer();
     doc.removeEventListener('visibilitychange', onVisibilityChange);
   };
@@ -54,16 +61,19 @@ export const createPaymentStatusPoller = ({
   };
 
   const poll = async () => {
+    const pollGeneration = generation;
     inFlight = true;
     let result: PaymentStatusResult;
     try {
       result = await checkStatus();
     } catch {
       result = 'error';
-    } finally {
-      inFlight = false;
     }
 
+    if (pollGeneration !== generation) {
+      return;
+    }
+    inFlight = false;
     if (!running) {
       return;
     }
@@ -88,6 +98,8 @@ export const createPaymentStatusPoller = ({
     }
 
     const waitMs = Math.min(nextDelayMs, totalMs - waitedMs);
+    timerStartedAt = Date.now();
+    timerWaitMs = waitMs;
     timer = setTimeout(() => {
       timer = null;
       waitedMs += waitMs;
@@ -98,6 +110,9 @@ export const createPaymentStatusPoller = ({
 
   function onVisibilityChange() {
     if (doc.hidden) {
+      if (timer !== null) {
+        waitedMs += Math.min(Date.now() - timerStartedAt, timerWaitMs);
+      }
       clearTimer();
     } else {
       schedule(Math.min(delayMs, initialDelayMs));
@@ -109,6 +124,8 @@ export const createPaymentStatusPoller = ({
       delayMs = initialDelayMs;
       waitedMs = 0;
       consecutiveErrors = 0;
+      generation += 1;
+      inFlight = false;
       clearTimer();
       if (!running) {
         running = true;

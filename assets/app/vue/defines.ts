@@ -51,24 +51,42 @@ export const SEND_URL =
 export const KEYCLOAK_URL =
   import.meta.env.VITE_KEYCLOAK_URL || keycloakUrlForHostname();
 
-const envNumber = (value: string | undefined, fallback: number) => Number(value) || fallback;
+// setTimeout fires immediately for delays above 2^31 - 1 ms.
+const MAX_TIMER_MS = 2 ** 31 - 1;
+
+/**
+ * Reads a numeric tunable, falling back when the value is missing, not finite, or outside [min, max].
+ */
+export const envNumber = (value: string | undefined, fallback: number, min: number, max = MAX_TIMER_MS) => {
+  const parsed = Number(value);
+  return value && Number.isFinite(parsed) && parsed >= min && parsed <= max ? parsed : fallback;
+};
 
 export const PAYMENT_STATUS_POLL_INITIAL_DELAY_MS = envNumber(
   import.meta.env.VITE_PAYMENT_STATUS_POLL_INITIAL_DELAY_MS,
-  2500
+  2500,
+  1000
 );
-export const PAYMENT_STATUS_POLL_MAX_DELAY_MS = envNumber(import.meta.env.VITE_PAYMENT_STATUS_POLL_MAX_DELAY_MS, 20000);
+export const PAYMENT_STATUS_POLL_MAX_DELAY_MS = envNumber(
+  import.meta.env.VITE_PAYMENT_STATUS_POLL_MAX_DELAY_MS,
+  20000,
+  1000
+);
 export const PAYMENT_STATUS_POLL_BACKOFF_FACTOR = envNumber(
   import.meta.env.VITE_PAYMENT_STATUS_POLL_BACKOFF_FACTOR,
-  1.5
+  1.5,
+  1,
+  10
 );
 export const PAYMENT_STATUS_POLL_TOTAL_MS = envNumber(
   import.meta.env.VITE_PAYMENT_STATUS_POLL_TOTAL_MS,
-  10 * 60 * 1000
+  10 * 60 * 1000,
+  1000
 );
 export const PAYMENT_STATUS_REQUEST_TIMEOUT_MS = envNumber(
   import.meta.env.VITE_PAYMENT_STATUS_REQUEST_TIMEOUT_MS,
-  15000
+  15000,
+  1000
 );
 export const PAYMENT_STATUS_ERRORS_UNTIL_NOTICE = 3;
 // Paddle.js method_details.type values, normalized to snake_case, that pay in a pop-up window.

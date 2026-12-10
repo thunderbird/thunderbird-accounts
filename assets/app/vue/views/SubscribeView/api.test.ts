@@ -47,6 +47,11 @@ describe('checkPaymentStatus', () => {
     expect(await checkPaymentStatus()).toBe('session-lost');
   });
 
+  it('retries a 403 auth error without a refresh URL', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ type: 'auth_error', error: 'timeout' }, 403)));
+    expect(await checkPaymentStatus()).toBe('error');
+  });
+
   it.each([401, 403])('treats %s as a lost session', async (status) => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('<html>Forbidden</html>', { status })));
     expect(await checkPaymentStatus()).toBe('session-lost');
@@ -94,6 +99,8 @@ describe('saveCheckoutTransaction', () => {
     expect(url).toBe('/api/v1/subscription/paddle/tx/set/');
     expect(options.method).toBe('PUT');
     expect(options.redirect).toBe('manual');
+    expect(options.credentials).toBe('include');
+    expect(options.signal).toBeInstanceOf(AbortSignal);
     expect(JSON.parse(options.body as string)).toEqual({ payment_type: 'paypal', txid: 'txn_123' });
     expect(new Headers(options.headers).get('X-CSRFToken')).toBe('page-token');
   });
@@ -112,6 +119,11 @@ describe('saveCheckoutTransaction', () => {
     const redirect = { type: 'opaqueredirect', status: 0, ok: false } as Response;
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(redirect));
     expect(await saveCheckoutTransaction('txn_123', 'card')).toBe('session-lost');
+  });
+
+  it('retries a 403 auth error without a refresh URL', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ type: 'auth_error', error: 'timeout' }, 403)));
+    expect(await saveCheckoutTransaction('txn_123', 'card')).toBe('error');
   });
 
   it.each([

@@ -217,4 +217,57 @@ describe('createPaymentStatusPoller', () => {
     expect(onStop).not.toHaveBeenCalled();
     expect(checkStatus).toHaveBeenCalledTimes(1);
   });
+
+  it('ignores a check from before a stop and start, and checks again within the initial delay', async () => {
+    let resolveCheck: (result: PaymentStatusResult) => void = () => {};
+    const { checkStatus, onStop, poller } = setup([]);
+    checkStatus.mockImplementationOnce(() => new Promise((resolve) => (resolveCheck = resolve)));
+    poller.start();
+    await vi.advanceTimersByTimeAsync(1000);
+
+    poller.stop();
+    poller.start();
+    resolveCheck('session-lost');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(onStop).not.toHaveBeenCalled();
+    expect(checkStatus).toHaveBeenCalledTimes(2);
+  });
+
+  it('counts the visible part of a wait cut short by hiding the page', async () => {
+    const { doc, onStop, poller } = setup([], { initialDelayMs: 4000, maxDelayMs: 4000, totalMs: 6000 });
+    poller.start();
+    await vi.advanceTimersByTimeAsync(3000);
+    doc.setHidden(true);
+    doc.setHidden(false);
+    await vi.advanceTimersByTimeAsync(3000);
+
+    expect(onStop).toHaveBeenCalledWith('timed-out');
+  });
+
+  it('resets the consecutive error count on start', async () => {
+    const { onConsecutiveErrors, poller } = setup(['error', 'error', 'error']);
+    poller.start();
+    await vi.advanceTimersByTimeAsync(1000 + 2000);
+    expect(onConsecutiveErrors).toHaveBeenLastCalledWith(2);
+
+    poller.start();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(onConsecutiveErrors).toHaveBeenLastCalledWith(1);
+  });
+
+  it('does not check again while a check is in flight when the page becomes visible', async () => {
+    let resolveCheck: (result: PaymentStatusResult) => void = () => {};
+    const { doc, checkStatus, poller } = setup([]);
+    checkStatus.mockImplementationOnce(() => new Promise((resolve) => (resolveCheck = resolve)));
+    poller.start();
+    await vi.advanceTimersByTimeAsync(1000);
+    doc.setHidden(true);
+    doc.setHidden(false);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(checkStatus).toHaveBeenCalledTimes(1);
+
+    resolveCheck('pending');
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(checkStatus).toHaveBeenCalledTimes(2);
+  });
 });
