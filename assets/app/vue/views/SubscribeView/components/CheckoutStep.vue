@@ -7,7 +7,7 @@ import { onUnmounted, ref } from 'vue';
 import { useLocalStorage } from '@vueuse/core';
 import { PADDLE_TRANSACTION_STORAGE_KEY, PAYMENT_STATUS_ERRORS_UNTIL_NOTICE, POPUP_PAYMENT_TYPES } from '@/defines';
 import { useAuthFetch } from '@/composables/useFetch';
-import { checkPaymentStatus } from '../api';
+import { checkPaymentStatus, saveCheckoutTransaction } from '../api';
 import { createPaymentStatusPoller } from '../paymentStatusPoller';
 import type { PaymentStatusStopReason } from '../types';
 
@@ -66,25 +66,13 @@ const order_summary = ref({
  * Sends the current transaction id and payment type to the session, which is-done reads.
  */
 const syncTransaction = async () => {
-  try {
-    const { response } = await useAuthFetch('/api/v1/subscription/paddle/tx/set/', {
-      mode: 'same-origin',
-      credentials: 'include',
-      method: 'PUT',
-      body: JSON.stringify({
-        payment_type: paymentType,
-        txid: transactionId,
-      }),
-      headers: {
-        'X-CSRFToken': csrfToken,
-      },
-    });
-    if (response.value?.ok) {
-      syncedTransactionId = transactionId;
-      syncedPaymentType = paymentType;
-    }
-  } catch (e) {
-    console.error('Error saving the checkout transaction: ', e);
+  const result = await saveCheckoutTransaction(transactionId, paymentType);
+  if (result === 'saved') {
+    syncedTransactionId = transactionId;
+    syncedPaymentType = paymentType;
+  } else if (result === 'session-lost' && !isUnmounted) {
+    paymentStatusPoller.stop();
+    pollStopReason.value = 'session-lost';
   }
 };
 
@@ -102,7 +90,7 @@ const onPollStop = async (reason: PaymentStatusStopReason) => {
   if (reason === 'no-transaction' && !hasResyncedTransaction) {
     hasResyncedTransaction = true;
     await syncTransaction();
-    if (!isUnmounted) {
+    if (!isUnmounted && pollStopReason.value !== 'session-lost') {
       paymentStatusPoller.start();
     }
     return;

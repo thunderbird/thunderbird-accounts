@@ -6,7 +6,7 @@ import i18n from '@/composables/i18n';
 
 const paddleMock = vi.hoisted(() => ({ eventCallback: null as null | ((evt: unknown) => Promise<void>) }));
 const checkPaymentStatus = vi.hoisted(() => vi.fn());
-const txSetResponse = vi.hoisted(() => ({ fail: false }));
+const saveCheckoutTransaction = vi.hoisted(() => vi.fn());
 
 vi.mock('@paddle/paddle-js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@paddle/paddle-js')>()),
@@ -17,27 +17,21 @@ vi.mock('@paddle/paddle-js', async (importOriginal) => ({
 }));
 
 vi.mock('@/composables/useFetch', () => ({
-  useAuthFetch: vi.fn(async (url: string) => {
-    if (url.endsWith('/tx/set/') && txSetResponse.fail) {
-      throw new Error('Request failed');
-    }
-    const body = url.endsWith('/paddle/info/')
-      ? {
-          paddle_environment: 'sandbox',
-          paddle_plan_info: [{ name: 'Plan', prices: ['pri_1'] }],
-          paddle_token: 'token',
-          signed_user_id: 'signed',
-          discount_id: null,
-        }
-      : { success: true };
+  useAuthFetch: vi.fn(async () => {
+    const body = {
+      paddle_environment: 'sandbox',
+      paddle_plan_info: [{ name: 'Plan', prices: ['pri_1'] }],
+      paddle_token: 'token',
+      signed_user_id: 'signed',
+      discount_id: null,
+    };
     return { response: ref(new Response(JSON.stringify(body))) };
   }),
 }));
 
-vi.mock('../api', () => ({ checkPaymentStatus }));
+vi.mock('../api', () => ({ checkPaymentStatus, saveCheckoutTransaction }));
 
 import CheckoutStep from './CheckoutStep.vue';
-import { useAuthFetch } from '@/composables/useFetch';
 
 const checkoutEvent = (name: string, paymentType = 'card') => ({
   name,
@@ -61,8 +55,8 @@ describe('CheckoutStep payment status polling', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     (window as any)._page = { csrfToken: 'page-token' };
-    txSetResponse.fail = false;
-    vi.mocked(useAuthFetch).mockClear();
+    saveCheckoutTransaction.mockReset();
+    saveCheckoutTransaction.mockResolvedValue('saved');
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     window.localStorage?.clear();
     checkPaymentStatus.mockReset();
@@ -237,7 +231,7 @@ describe('CheckoutStep payment status polling', () => {
     checkPaymentStatus.mockResolvedValue('no-transaction');
     const wrapper = await mountCheckout();
     await fire('checkout.payment.initiated');
-    const txSetCalls = () => vi.mocked(useAuthFetch).mock.calls.filter(([url]) => url.endsWith('/tx/set/')).length;
+    const txSetCalls = () => saveCheckoutTransaction.mock.calls.length;
     const before = txSetCalls();
 
     await vi.advanceTimersByTimeAsync(2500);
@@ -265,13 +259,35 @@ describe('CheckoutStep payment status polling', () => {
   });
 
   it('still polls when saving the transaction fails', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    txSetResponse.fail = true;
+    saveCheckoutTransaction.mockResolvedValue('error');
     const wrapper = await mountCheckout();
     await fire('checkout.payment.initiated');
     await vi.advanceTimersByTimeAsync(2500);
 
     expect(checkPaymentStatus).toHaveBeenCalledTimes(1);
+    wrapper.unmount();
+  });
+
+  it('stops and asks for a reload when saving the transaction loses the session', async () => {
+    saveCheckoutTransaction.mockResolvedValue('session-lost');
+    const wrapper = await mountCheckout();
+    await fire('checkout.payment.initiated');
+    await vi.advanceTimersByTimeAsync(60000);
+
+    expect(checkPaymentStatus).not.toHaveBeenCalled();
+    expect(wrapper.text()).toContain(t('views.subscribe.paymentStatus.checkStopped'));
+    wrapper.unmount();
+  });
+
+  it('does not restart when the re-sent transaction loses the session', async () => {
+    checkPaymentStatus.mockResolvedValue('no-transaction');
+    const wrapper = await mountCheckout();
+    await fire('checkout.payment.initiated');
+    saveCheckoutTransaction.mockResolvedValue('session-lost');
+    await vi.advanceTimersByTimeAsync(60000);
+
+    expect(checkPaymentStatus).toHaveBeenCalledTimes(1);
+    expect(wrapper.text()).toContain(t('views.subscribe.paymentStatus.checkStopped'));
     wrapper.unmount();
   });
 

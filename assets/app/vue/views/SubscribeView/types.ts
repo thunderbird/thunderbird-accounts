@@ -1,6 +1,9 @@
 /** Outcome of one is-done check. */
 export type PaymentStatusResult = 'done' | 'pending' | 'session-lost' | 'no-transaction' | 'error';
 
+/** Outcome of saving the checkout transaction to the session. */
+export type SaveTransactionResult = 'saved' | 'session-lost' | 'error';
+
 /** Why polling stopped without the caller stopping it. */
 export type PaymentStatusStopReason = Exclude<PaymentStatusResult, 'pending' | 'error'> | 'timed-out';
 

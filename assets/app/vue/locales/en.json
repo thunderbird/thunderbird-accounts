@@ -617,7 +617,7 @@
       "planSystemError": "No plan exists or the plan is incorrectly setup. Please correct this in the admin panel.",
       "paymentComplete": "Please wait while we verify payment, you will be redirected shortly.",
       "paymentStatus": {
-        "timedOut": "Confirming your payment is taking longer than expected. It may still be processing. Reload this page in a few minutes to check again.",
+        "timedOut": "We haven't been able to confirm a payment yet. If you've paid, it may still be processing, so don't pay again. Reload this page in a few minutes to check again.",
         "checkStopped": "We couldn't check on your payment. If you've already paid, don't pay again. Reload the page, and sign in again if asked.",
         "reload": "Reload page"
       },
