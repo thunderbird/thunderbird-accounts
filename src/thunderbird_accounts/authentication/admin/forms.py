@@ -14,6 +14,7 @@ from thunderbird_accounts.authentication.exceptions import (
     ImportUserError,
 )
 from thunderbird_accounts.authentication.models import User
+from thunderbird_accounts.mail import wildcard_senders
 from thunderbird_accounts.mail.clients import MailClient
 
 
@@ -211,6 +212,10 @@ class CustomUserChangeForm(CustomUserFormBase):
                     stalwart.update_individual(
                         old_username, primary_email_address=new_primary_email_address, full_name=new_full_name
                     )
+                    if new_primary_email_address:
+                        wildcard_senders.move_user_catch_alls(
+                            self.instance, old_username, new_primary_email_address, stalwart
+                        )
 
         except (User.DoesNotExist, ValueError, RuntimeError) as ex:
             sentry_sdk.capture_exception(ex)

@@ -463,6 +463,12 @@ STALWART_JMAP_API_AUTH_SECRET = os.getenv('STALWART_JMAP_API_AUTH_SECRET')
 STALWART_JMAP_API_AUTH_METHOD = os.getenv('STALWART_JMAP_API_AUTH_METHOD')
 STALWART_JMAP_API_IGNORE_API_URL: bool = os.getenv('STALWART_JMAP_API_IGNORE_API_URL', '').lower() == 'true'
 STALWART_ALIAS_UPDATE_LOCK_TIMEOUT = 30
+# Stalwart lookup namespace read by the MtaStageAuth mustMatchSender expression (thundermail-deploy).
+STALWART_WILDCARD_SENDERS_NAMESPACE = os.getenv('STALWART_WILDCARD_SENDERS_NAMESPACE', 'wildcard-senders')
+# Objects per request when reading many registry objects (lookup keys, domains) from Stalwart.
+STALWART_REGISTRY_PAGE_SIZE = 100
+# Objects per registry set request. Must stay within Stalwart's maxObjectsInSet (500 by default).
+STALWART_REGISTRY_SET_BATCH_SIZE = int(os.getenv('STALWART_REGISTRY_SET_BATCH_SIZE', '100'))
 STALWART_ALIAS_UPDATE_LOCK_BLOCKING_TIMEOUT = 30
 
 # Services whose access is updated during activation/deactivation of user or subscription; run in this order.
@@ -662,6 +668,15 @@ CELERY_BEAT_SCHEDULE = {
         'schedule': crontab(),  # Every minute
     },
 }
+
+if STALWART_ADMIN_API_USE_JMAP:
+    CELERY_BEAT_SCHEDULE['reconcile-wildcard-senders'] = {
+        'task': 'thunderbird_accounts.mail.tasks.reconcile_wildcard_senders',
+        'schedule': crontab(
+            hour=int(os.getenv('WILDCARD_SENDERS_RECONCILE_CRON_HOUR', '4')),
+            minute=int(os.getenv('WILDCARD_SENDERS_RECONCILE_CRON_MINUTE', '0')),
+        ),
+    }
 
 if POSTHOG_API_KEY:
     CELERY_BEAT_SCHEDULE['poll-keycloak-events'] = {

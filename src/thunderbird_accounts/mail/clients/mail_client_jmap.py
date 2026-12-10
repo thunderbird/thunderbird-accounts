@@ -39,12 +39,14 @@ from thunderbird_accounts.mail.exceptions import (
     AccountSetError,
     AppPasswordSetError,
     DomainAlreadyExistsError,
+    DomainGetError,
     DomainNotFoundError,
     DomainSetError,
     FailedToCreateDKIM,
     IdentitySetError,
     InvalidJMapResponseError,
     JMapError,
+    LookupKeySetError,
 )
 from thunderbird_accounts.mail.types import jmap, stalwart
 from thunderbird_accounts.mail.types.jmap import Invocation, JMapRequest
@@ -361,6 +363,7 @@ class MailClientAdminJMAP(MailClientInterface, BaseJMAP):
         - Domain
         - Account
         - Alias / Email Address
+        - Lookup
         - DKIM
         - DNS
     """
@@ -515,6 +518,9 @@ class MailClientAdminJMAP(MailClientInterface, BaseJMAP):
         if not response.method_responses or response.method_responses[0].arguments.get('total') == 0:
             raise DomainNotFoundError(domain_ids[0])
 
+        if response.method_responses[0].name == 'error':
+            raise self._handle_jmap_error(response.method_responses[0].arguments, DomainGetError)
+
         data = response.method_responses[0].arguments.get('list', [])
         self._debug_dump('_get_domains_by_id', response.method_responses[0].arguments)
 
@@ -524,6 +530,19 @@ class MailClientAdminJMAP(MailClientInterface, BaseJMAP):
             logging.warning(f'[MailClient._get_domains_by_id({domain_ids}]: Failed pydantic validation!')
             sentry_sdk.capture_exception(ex)
             raise InvalidJMapResponseError(ex) from ex
+
+    def get_domains_by_id(self, domain_ids: list[str]) -> list[stalwart.Domain]:
+        """Return the Stalwart domains with the given ids. Ids that do not exist in Stalwart are skipped.
+
+        :raises DomainGetError: If Stalwart answers a read with an error."""
+        domains = []
+        page_size = settings.STALWART_REGISTRY_PAGE_SIZE
+        for start in range(0, len(domain_ids), page_size):
+            try:
+                domains += self._get_domains_by_id(domain_ids[start : start + page_size])
+            except DomainNotFoundError:
+                continue
+        return domains
 
     def get_domain(self, domain: str) -> stalwart.Domain:
         """Retrieve a :any thunderbird_accounts.mail.types.stalwart.Domain:
@@ -1254,6 +1273,171 @@ class MailClientAdminJMAP(MailClientInterface, BaseJMAP):
             aliases = {f'aliases/{idx}': None for idx in ids_to_remove}
             account_update = stalwart.AccountUpdate(**aliases)
             self.update_account(principal_id, account_update)
+
+    #
+    # Lookup
+    #
+
+    def create_lookup_key(self, namespace: str, key: str) -> jmap.Id:
+        """Upsert ``key`` to the in-memory lookup set ``namespace`` and return its Stalwart id
+        there keeps its id. The change is not live until :any:`reload_lookup_stores` runs.
+
+        :raises LookupKeySetError: If Stalwart rejects the key."""
+        self.preflight_check()
+
+        temp_id = str(uuid.uuid4())
+        response = self.client.request(
+            JMapRequest(
+                using=['urn:ietf:params:jmap:core', 'urn:stalwart:jmap'],
+                method_calls=[
+                    Invocation(
+                        name=StalwartMethods.set(StalwartMethods.MEMORY_LOOKUP_KEY),
+                        arguments={
+                            'accountId': self.account_id,
+                            'create': {temp_id: {'namespace': namespace, 'key': key, 'isGlobPattern': False}},
+                        },
+                        method_call_id='0',
+                    ),
+                ],
+            )
+        )
+
+        result = response.method_responses[0].arguments
+        error = (result.get('notCreated') or {}).get(temp_id)
+        if error:
+            # (namespace, key) is unique in Stalwart, and the violation names the object holding it.
+            existing_id = (error.get('objectId') or {}).get('id')
+            if error.get('type') == 'primaryKeyViolation' and existing_id:
+                return existing_id
+            raise self._handle_jmap_error(error, LookupKeySetError)
+
+        pkid = ((result.get('created') or {}).get(temp_id) or {}).get('id')
+        if not pkid:
+            raise self._handle_jmap_error(result, LookupKeySetError)
+        return pkid
+
+    def delete_lookup_key(self, pkid: str | list[str]) -> None:
+        """Remove lookup keys by Stalwart id. Ids that no longer exist are ignored. The change is not live
+        until :any:`reload_lookup_stores` runs.
+
+        :raises LookupKeySetError: If Stalwart refuses to remove a key."""
+        self.preflight_check()
+
+        pkids = [pkid] if isinstance(pkid, str) else pkid
+        # Stalwart rejects a set request over its maxObjectsInSet.
+        batch_size = settings.STALWART_REGISTRY_SET_BATCH_SIZE
+        for start in range(0, len(pkids), batch_size):
+            response = self.client.request(
+                JMapRequest(
+                    using=['urn:ietf:params:jmap:core', 'urn:stalwart:jmap'],
+                    method_calls=[
+                        Invocation(
+                            name=StalwartMethods.destroy(StalwartMethods.MEMORY_LOOKUP_KEY),
+                            arguments={'accountId': self.account_id, 'destroy': pkids[start : start + batch_size]},
+                            method_call_id='0',
+                        ),
+                    ],
+                )
+            )
+
+            result = response.method_responses[0].arguments
+            if response.method_responses[0].name == 'error':
+                raise self._handle_jmap_error(result, LookupKeySetError)
+            for error in (result.get('notDestroyed') or {}).values():
+                if error.get('type') != 'notFound':
+                    raise self._handle_jmap_error(error, LookupKeySetError)
+
+    def remove_lookup_key(self, namespace: str, key: str) -> None:
+        """Remove ``key`` from the in-memory lookup set ``namespace``, whether or not it is there. Stalwart
+        can only search lookup keys by namespace, so the id is found by listing it.
+
+        :raises LookupKeySetError: If Stalwart refuses."""
+        pkid = self.list_lookup_keys(namespace).get(key)
+        if pkid:
+            self.delete_lookup_key(pkid)
+
+    def list_lookup_keys(self, namespace: str) -> dict[str, jmap.Id]:
+        """Return every key in the in-memory lookup set ``namespace``, mapped to its Stalwart id."""
+        self.preflight_check()
+
+        keys = {}
+        position = 0
+        while True:
+            response = self.client.request(
+                JMapRequest(
+                    using=['urn:ietf:params:jmap:core', 'urn:stalwart:jmap'],
+                    method_calls=[
+                        Invocation(
+                            name=StalwartMethods.query(StalwartMethods.MEMORY_LOOKUP_KEY),
+                            arguments={
+                                'accountId': self.account_id,
+                                'filter': {'namespace': namespace},
+                                'limit': settings.STALWART_REGISTRY_PAGE_SIZE,
+                                'position': position,
+                                'sort': [{'property': 'id', 'isAscending': True}],
+                                'calculateTotal': False,
+                            },
+                            method_call_id='0',
+                        ),
+                        Invocation(
+                            name=StalwartMethods.get(StalwartMethods.MEMORY_LOOKUP_KEY),
+                            arguments={
+                                'accountId': self.account_id,
+                                '#ids': {
+                                    'resultOf': '0',
+                                    'name': StalwartMethods.query(StalwartMethods.MEMORY_LOOKUP_KEY),
+                                    'path': '/ids',
+                                },
+                            },
+                            method_call_id='1',
+                        ),
+                    ],
+                )
+            )
+
+            for method_response in response.method_responses:
+                if method_response.name == 'error':
+                    raise self._handle_jmap_error(method_response.arguments, LookupKeySetError)
+
+            ids = response.method_responses[0].arguments.get('ids') or []
+            for entry in response.method_responses[1].arguments.get('list') or []:
+                # The filter is a search index, so the namespace is checked again here.
+                if entry.get('namespace') == namespace:
+                    keys[entry['key']] = entry['id']
+
+            if len(ids) < settings.STALWART_REGISTRY_PAGE_SIZE:
+                return keys
+            position += len(ids)
+
+    def reload_lookup_stores(self) -> None:
+        """Make Stalwart rebuild its in-memory lookup stores from the stored lookup keys.
+
+        :raises LookupKeySetError: If Stalwart does not run the reload."""
+        self.preflight_check()
+
+        temp_id = str(uuid.uuid4())
+        response = self.client.request(
+            JMapRequest(
+                using=['urn:ietf:params:jmap:core', 'urn:stalwart:jmap'],
+                method_calls=[
+                    Invocation(
+                        name=StalwartMethods.set(StalwartMethods.ACTION),
+                        arguments={
+                            'accountId': self.account_id,
+                            'create': {temp_id: {'@type': 'ReloadLookupStores'}},
+                        },
+                        method_call_id='0',
+                    ),
+                ],
+            )
+        )
+
+        result = response.method_responses[0].arguments
+        if response.method_responses[0].name == 'error':
+            raise self._handle_jmap_error(result, LookupKeySetError)
+        error = (result.get('notCreated') or {}).get(temp_id)
+        if error:
+            raise self._handle_jmap_error(error, LookupKeySetError)
 
     #
     # DKIM

@@ -142,6 +142,7 @@ def delete_user_data(user) -> list[str]:
     from thunderbird_accounts.authentication.clients import KeycloakClient
     from thunderbird_accounts.authentication.exceptions import DeleteUserError
     from thunderbird_accounts.mail import tasks as mail_tasks
+    from thunderbird_accounts.mail import wildcard_senders
     from thunderbird_accounts.mail.clients import MailClient
     from thunderbird_accounts.mail.exceptions import DomainNotFoundError
 
@@ -162,6 +163,12 @@ def delete_user_data(user) -> list[str]:
             errors.append(f'Stalwart: {ex}')
 
     for domain in user.domains.all():
+        try:
+            wildcard_senders.remove_domain(domain)
+        except Exception as ex:
+            sentry_sdk.capture_exception(ex)
+            errors.append(f'Stalwart wildcard sender {domain.name}: {ex}')
+
         try:
             MailClient().delete_domain(domain.name)
         except DomainNotFoundError:

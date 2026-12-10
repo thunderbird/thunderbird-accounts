@@ -81,6 +81,20 @@ class AppPasswordSetError(JMapError):
         return f'AppPasswordSetError: {self.type} : {self.description or self.fields}'
 
 
+class LookupKeySetError(JMapError):
+    """Raise when Stalwart rejects a change to a lookup key or a lookup store reload"""
+
+    def __str__(self):
+        return f'LookupKeySetError: {self.type} : {self.description or self.fields}'
+
+
+class DomainGetError(JMapError):
+    """Raise when Stalwart answers a domain read with an error"""
+
+    def __str__(self):
+        return f'DomainGetError: {self.type} : {self.description or self.fields}'
+
+
 class DomainSetError(JMapError):
     """Raise when an domain is not found in Stalwart"""
 
