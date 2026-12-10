@@ -813,7 +813,7 @@
         "introspection.token.claim" : "true"
       }
     } ],
-    "defaultClientScopes" : [ "service_account", "web-origins", "acr", "profile", "roles", "basic", "email" ],
+    "defaultClientScopes" : [ "service_account", "web-origins", "acr", "kc-admin-api", "profile", "roles", "basic", "email" ],
     "optionalClientScopes" : [ "address", "phone", "offline_access", "organization", "microprofile-jwt" ]
   }, {
     "id" : "b0769678-1ee2-4fbb-92a3-1f0cea73a537",
@@ -846,6 +846,27 @@
     "optionalClientScopes" : [ ]
   } ],
   "clientScopes" : [ {
+    "id" : "cbedf8bb-a17e-4efb-ba2a-6f65fc3d6884",
+    "name" : "kc-admin-api",
+    "description" : "Grants access to the Keycloak Admin REST API by adding its required audience to the token",
+    "protocol" : "openid-connect",
+    "attributes" : {
+      "include.in.token.scope" : "true",
+      "display.on.consent.screen" : "false"
+    },
+    "protocolMappers" : [ {
+      "id" : "aa9de2bb-8d81-44df-8daa-e6a1bfcf9a89",
+      "name" : "admin-api-audience",
+      "protocol" : "openid-connect",
+      "protocolMapper" : "oidc-admin-api-audience-mapper",
+      "consentRequired" : false,
+      "config" : {
+        "lightweight.claim" : "true",
+        "introspection.token.claim" : "true",
+        "access.token.claim" : "true"
+      }
+    } ]
+  }, {
     "id" : "4b575be3-27a8-49ad-9bed-544c7a639e25",
     "name" : "saml_organization",
     "description" : "Organization Membership",
