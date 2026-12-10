@@ -83,3 +83,36 @@ Rollback
 Ask the Kargo operator to select the previous verified Freight. Check Keycloak's
 migration guidance before reverting an image across a database migration. Use
 the approved database-restore procedure if the migration requires it.
+
+Version-specific steps
+----------------------
+
+26.7.x to 26.8.x
+~~~~~~~~~~~~~~~~
+
+Rolling updates are not supported: no 26.7 pod may run once a 26.8 pod has
+migrated the database. Hold Kargo auto-promotion for ``tb-dev`` and
+``tb-stage`` before merging, or the merge rolls both. In each environment, take
+a Neon branch of its database, then stop both pods together and start them on
+the new image. Pausing the ``keycloak-customer`` Application does not hold,
+because its parent app-of-apps self-heals it and Kargo's sync re-applies
+``replicas: 2``.
+
+From 26.8.2 the Admin REST API rejects tokens without the ``kc-admin-api``
+scope. The upgrade adds it to ``admin-cli`` but not to ``tb-accounts-admin``, so
+Accounts admin calls and config-cli get 401 until it is added. Fresh imports
+get it from ``master-realm.json``. On each upgraded database, run as an
+``admin-cli`` user:
+
+.. code-block:: shell
+
+   kcadm.sh config credentials --server <keycloak-url> --realm master --user <admin>
+   CID=$(kcadm.sh get clients -r master -q clientId=tb-accounts-admin --fields id --format csv --noquotes)
+   SID=$(kcadm.sh get client-scopes -r master --fields id,name --format csv --noquotes | grep ',kc-admin-api$' | cut -d, -f1)
+   kcadm.sh update "clients/$CID/default-client-scopes/$SID" -r master
+
+Then check that a ``tb-accounts-admin`` token lists ``kc-admin-api`` in
+``scope`` and that ``GET /admin/realms/tbpro`` returns 200. config-cli logs a
+401 and carries on, so a Ready pod does not prove this worked. Don't set
+``--spi-admin--audience-check-enabled=false`` instead: it turns off the
+CVE-2026-19688 fix.
