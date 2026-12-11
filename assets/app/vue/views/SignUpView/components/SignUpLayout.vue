@@ -117,6 +117,10 @@ header {
   }
 }
 
+form {
+  container-type: inline-size;
+}
+
 .form-elements {
   display: flex;
   flex-direction: column;
@@ -130,5 +134,13 @@ header {
   gap: 1.5rem;
   margin-top: var(--space-24);
   width: 100%;
+}
+
+@container (max-width: 27rem) {
+  .buttons {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.75rem;
+  }
 }
 </style>

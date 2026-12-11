@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 import { PrimaryButton } from '@thunderbirdops/services-ui';
 import { computed, ref, useTemplateRef } from 'vue';
 import CancelForm from '@kc/vue/components/CancelForm.vue';
@@ -8,8 +8,8 @@ const showForm = computed(() => window._page.appInitiatedAction !== 'false');
 const verifyEmailInstruction = window._page.currentView?.verifyEmailInstruction;
 const submitText = window._page.currentView?.submitText;
 
-const verifyEmailForm = useTemplateRef('verify-email-form');
-const cancelForm = useTemplateRef('cancel-form');
+const verifyEmailForm = useTemplateRef<HTMLFormElement>('verify-email-form');
+const cancelForm = useTemplateRef<InstanceType<typeof CancelForm>>('cancel-form');
 // @submit and @keyup.enter can both fire for one Enter keypress; keep the POST single-shot (#1231).
 const isSubmitting = ref(false);
 
@@ -25,7 +25,7 @@ const onCancel = () => {
 };
 </script>
 
-<script>
+<script lang="ts">
 export default {
   name: 'VerifyEmailView'
 };
@@ -47,10 +47,7 @@ export default {
       <primary-button outline data-testid="cancel-btn" id="cancel" class="submit" @click="onCancel">{{ $t('doCancel') }}</primary-button>
     </div>
   </form>
-  <template v-else>
-    <a :href="formAction" data-testid="action-url">{{ $t('doClickHere') }}</a>
-    {{ $t('emailVerifyInstruction3') }}
-  </template>
+  <a v-else :href="formAction" data-testid="action-url">{{ $t('emailVerifyResend') }}</a>
 </template>
 
 <style scoped>

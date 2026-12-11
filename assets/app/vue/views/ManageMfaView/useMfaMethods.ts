@@ -52,11 +52,6 @@ const featureEnabledFor = (method: string): boolean => {
   }
 };
 
-const formatDate = (date: number) => new Intl.DateTimeFormat(undefined, {
-  dateStyle: 'medium',
-  timeStyle: 'short',
-}).format(date);
-
 /**
  * State and orchestration for the Manage MFA view: loading enrolled methods, mapping
  * Keycloak credentials into view state, the step-up (reauth) handoff, and the
@@ -64,7 +59,11 @@ const formatDate = (date: number) => new Intl.DateTimeFormat(undefined, {
  * component via `options` so the composable stays free of template refs.
  */
 export function useMfaMethods(options: MfaMethodsOptions) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const formatDate = (date: number) => new Intl.DateTimeFormat(locale.value, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(date);
   const { isLoading, errorMessage, run } = useMfaAction();
 
   const authenticationMethods = ref<Record<AUTHENTICATION_METHODS, AuthenticationMethodData>>({

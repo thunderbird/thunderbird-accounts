@@ -13,6 +13,7 @@ from thunderbird_accounts.authentication.models import User
 from thunderbird_accounts.authentication.models import AllowListEntry
 from thunderbird_accounts.core.tests.utils import build_stalwart_account, oidc_force_login
 from thunderbird_accounts.mail.exceptions import AccountNotFoundError
+from thunderbird_accounts.subscription.utils import get_visible_plan_info
 
 
 class PaddleCheckoutIsDoneTestCase(TestCase):
@@ -489,8 +490,7 @@ class SendStorageInfoViewTestCase(TestCase):
 
 
 class SubscriptionPlanInfoTypedAccountTestCase(TestCase):
-    @patch('thunderbird_accounts.subscription.views.MailClient')
-    def test_returns_typed_account_storage_values(self, mock_mail_client_cls):
+    def setUp(self):
         product = Product.objects.create(
             paddle_id='pro_typed',
             name='Typed Product',
@@ -511,6 +511,7 @@ class SubscriptionPlanInfoTypedAccountTestCase(TestCase):
         )
         plan = Plan.objects.create(
             name='Typed Plan',
+            visible_on_subscription_page=True,
             mail_address_count=5,
             mail_domain_count=2,
             mail_storage_bytes=100,
@@ -531,15 +532,29 @@ class SubscriptionPlanInfoTypedAccountTestCase(TestCase):
             price=price,
             product=product,
         )
-        mock_mail_client_cls.return_value.get_account.return_value = build_stalwart_account(
+        self.product = product
+        mail_client = self.enterContext(patch('thunderbird_accounts.subscription.views.MailClient'))
+        mail_client.return_value.get_account.return_value = build_stalwart_account(
             email_address=user.username,
             quota=12_000,
             used_quota=3_000,
         )
         oidc_force_login(self.client, user)
 
+    def test_returns_typed_account_storage_values(self):
         response = self.client.post(reverse('subscription_plan_info'), HTTP_ACCEPT='application/json')
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()['subscription']['features']['mailStorage'], 12_000)
         self.assertEqual(response.json()['subscription']['usedQuota'], 3_000)
+
+    @patch('thunderbird_accounts.subscription.utils.gettext', return_value='Notre première offre')
+    def test_signup_and_dashboard_translate_only_known_descriptions(self, translate):
+        self.assertEqual(get_visible_plan_info()['description'], 'Typed plan description')
+        translate.assert_not_called()
+
+        self.product.description = 'Our initial offering, ideal for most users'
+        self.product.save()
+        self.assertEqual(get_visible_plan_info()['description'], 'Notre première offre')
+        response = self.client.post(reverse('subscription_plan_info'), HTTP_ACCEPT='application/json')
+        self.assertEqual(response.json()['subscription']['description'], 'Notre première offre')

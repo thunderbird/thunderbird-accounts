@@ -8,18 +8,20 @@
         actionText: '',
         // <#else>
           // <#if pageRedirectUri?has_content>
-          actionUrl: '${pageRedirectUri}',
+          actionUrl: '${pageRedirectUri?js_string?no_esc}',
           actionText: '${kcSanitize(msg("backToApplication"))?no_esc}',
           // <#elseif actionUri?has_content>
-          actionUrl: '${actionUri}',
+          actionUrl: '${actionUri?js_string?no_esc}',
           actionText: '${kcSanitize(msg("proceedWithAction"))?no_esc}',
           // <#elseif (client.baseUrl)?has_content>
-          actionUrl: '${client.baseUrl}',
+          actionUrl: '${client.baseUrl?js_string?no_esc}',
           actionText: '${kcSanitize(msg("backToApplication"))?no_esc}',
           // </#if>
         // </#if>
         // <#if messageHeader??>
-        messageHeader: '${kcSanitize(msg("${messageHeader}"))?no_esc}',
+        <#-- Keycloak passes a message key or an already formatted heading for email verification. -->
+        <#assign heading = messageHeader?matches("[a-zA-Z0-9_.-]+")?then(msg(messageHeader), messageHeader)>
+        messageHeader: '${heading?js_string?no_esc}',
         // <#else>
         messageHeader: null,
         // </#if>

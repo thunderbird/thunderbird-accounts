@@ -39,7 +39,7 @@
             //</#list>
             //</#if>
         ],
-        firstError: '${kcSanitize(messagesPerField.getFirstError("username","password"))?no_esc}',
+        firstError: window._page.decodeHtmlEntities('${kcSanitize(messagesPerField.getFirstError("username","password"))?js_string?no_esc}'),
       };
       window._l10n = {
         ...window._l10n,

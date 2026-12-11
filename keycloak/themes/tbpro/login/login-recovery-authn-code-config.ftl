@@ -7,12 +7,12 @@
     ${msg("recovery-code-config-header")}
 <#elseif section = "form">
     <!-- warning -->
-    <div class="pf-c-alert pf-m-warning pf-m-inline ${properties.kcRecoveryCodesWarning!}" aria-label="Warning alert">
+    <div class="pf-c-alert pf-m-warning pf-m-inline ${properties.kcRecoveryCodesWarning!}" aria-label="${msg("recoveryCodesWarningAlert")}">
         <div class="pf-c-alert__icon">
             <i class="pficon-warning-triangle-o" aria-hidden="true"></i>
         </div>
         <h4 class="pf-c-alert__title">
-            <span class="pf-screen-reader">Warning alert:</span>
+            <span class="pf-screen-reader">${msg("recoveryCodesWarningAlert")}</span>
             ${msg("recovery-code-config-warning-title")}
         </h4>
         <div class="pf-c-alert__description">
@@ -103,7 +103,7 @@
                 timeZoneName: 'short'
             };
 
-            return dt.toLocaleString('en-US', options);
+            return dt.toLocaleString(document.documentElement.lang || undefined, options);
         }
 
         function parseRecoveryCodeList() {
@@ -120,21 +120,12 @@
 
         function buildDownloadContent() {
             var recoveryCodeList = parseRecoveryCodeList();
-            var dt = new Date();
-            var options = {
-                month: 'long',
-                day: 'numeric',
-                year: 'numeric',
-                hour: 'numeric',
-                minute: 'numeric',
-                timeZoneName: 'short'
-            };
 
             return fileBodyContent =
-                "${msg("recovery-codes-download-file-header")}\n\n" +
+                "${msg("recovery-codes-download-file-header")?js_string?no_esc}\n\n" +
                 recoveryCodeList + "\n" +
-                "${msg("recovery-codes-download-file-description")}\n\n" +
-                "${msg("recovery-codes-download-file-date")} " + formatCurrentDateTime();
+                "${msg("recovery-codes-download-file-description")?js_string?no_esc}\n\n" +
+                "${msg("recovery-codes-download-file-date")?js_string?no_esc} " + formatCurrentDateTime();
         }
 
         function setUpDownloadLinkAndDownload(filename, text) {
@@ -165,11 +156,11 @@
 
             return printFileContent =
                 "<html><style>" + styles + "</style><body>" +
-                "<title>kc-download-recovery-codes</title>" +
-                "<p>${msg("recovery-codes-download-file-header")}</p>" +
+                "<title>${msg("recovery-code-config-header")?esc?markup_string?js_string?no_esc}</title>" +
+                "<p>${msg("recovery-codes-download-file-header")?esc?markup_string?js_string?no_esc}</p>" +
                 "<div>" + recoveryCodeListHTML + "</div>" +
-                "<p>${msg("recovery-codes-download-file-description")}</p>" +
-                "<p>${msg("recovery-codes-download-file-date")} " + formatCurrentDateTime() + "</p>" +
+                "<p>${msg("recovery-codes-download-file-description")?esc?markup_string?js_string?no_esc}</p>" +
+                "<p>${msg("recovery-codes-download-file-date")?esc?markup_string?js_string?no_esc} " + formatCurrentDateTime() + "</p>" +
                 "</body></html>";
         }
 

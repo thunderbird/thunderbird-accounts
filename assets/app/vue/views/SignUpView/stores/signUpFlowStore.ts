@@ -1,6 +1,7 @@
 import { useSessionStorage } from '@vueuse/core';
 import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
+import { i18n } from '@/composables/i18n';
 import { captureError, captureStep } from '../api';
 
 export const enum SIGN_UP_STEPS {
@@ -27,7 +28,6 @@ export const useSignUpFlowStore = defineStore('signUpFlow', () => {
   const username = useSessionStorage(`${sessionStorageKeyPrefix}/username`, null);
   const verificationEmail = useSessionStorage(`${sessionStorageKeyPrefix}/verificationEmail`, null);
   const timezone = useSessionStorage(`${sessionStorageKeyPrefix}/timezone`, null);
-  const lang = useSessionStorage(`${sessionStorageKeyPrefix}/lang`, null);
   // In-memory only!
   const step = ref(SIGN_UP_STEPS.CONFIRM_PLAN);
   const password = ref(null);
@@ -49,70 +49,57 @@ export const useSignUpFlowStore = defineStore('signUpFlow', () => {
       return false;
     }
 
-    const response = await fetch('/api/v1/auth/sign-up/', {
-      method: 'POST',
-      body: JSON.stringify({
-        'email': verificationEmail.value,
-        'partialUsername': username.value,
-        'name': name.value,
-        'password': password.value,
-        'zoneinfo': timezone.value,
-        'lang': lang.value
-      }),
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRFToken': window._page?.csrfToken,
-      },
-    });
-  
+    const fallback = i18n.t('views.error.fallbackError');
+    let response: Response;
+    let error;
+    try {
+      response = await fetch('/api/v1/auth/sign-up/', {
+        method: 'POST',
+        body: JSON.stringify({
+          'email': verificationEmail.value,
+          'partialUsername': username.value,
+          'name': name.value,
+          'password': password.value,
+          'zoneinfo': timezone.value,
+        }),
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRFToken': window._page?.csrfToken,
+        },
+      });
+
+      if (response.status !== 200) error = await response.json();
+    } catch {
+      errorMessage.value = fallback;
+      captureError(fallback);
+      return false;
+    }
+
     if (response.status === 200) {
       $reset(false);
-      // Capture the done step. 
+      // Capture the done step.
       // The user will never be in this step but it's a good indicator that they've succeeded.
       captureStep(SIGN_UP_STEPS.DONE);
       return true;
-    } else if (response.status === 429) { // Throttled by rate limiter
-      errorMessage.value = (await response.json())?.detail ?? null;
-      console.log(errorMessage.value);
+    }
 
-      // Capture this short circuit error
-      captureError(errorMessage.value);
-
+    const type = error?.type;
+    if (response.status === 429) {
+      errorMessage.value = error?.detail || fallback;
+    } else if (type === 'go-to-wait-list') {
+      captureError(error.error || fallback);
+      errorMessage.value = null;
+      window.location.href = error.href;
       return false;
-    }  
-
-    // Server errors
-    try {
-      const error = (await response.json()) ?? null;
-      if (!error) {
-        return false;
-      }
-      
-      errorMessage.value = error['error'] ?? 'Unknown Error';
-      const type: string = error['type'] ?? 'unknown-error';
-      if (type === 'go-to-wait-list') {
-        // Make sure we capture this error before we blank it out
-        captureError(errorMessage.value);
-
-        // Don't show this error, just redirect!
-        errorMessage.value = null;
-        window.location.href = error['href'];
-        return false;
-      }
-
-      // What step are we moving the user back to?
-      if (type.indexOf('invalidPassword') === 0) {
+    } else {
+      if (typeof type === 'string' && type.startsWith('invalidPassword')) {
+        errorMessage.value = i18n.t('views.mail.views.signUp.step2.passwordRequirementsError');
         step.value = SIGN_UP_STEPS.PASSWORD;
-      } else if (type === 'status-409') { // User already exists error (this comes from keycloak)
-        step.value = SIGN_UP_STEPS.USERNAME; // This shouldn't actually happen, it's a system error as there's a user in keycloak that's not in accounts.
       } else {
+        errorMessage.value = error?.error || fallback;
         step.value = SIGN_UP_STEPS.USERNAME;
       }
-
-      // Capture the step we send them back to
       captureStep(step.value);
-    } catch {
-      errorMessage.value = 'Unknown error';
     }
 
     captureError(errorMessage.value);
@@ -152,7 +139,6 @@ export const useSignUpFlowStore = defineStore('signUpFlow', () => {
     password.value = null;
     confirmPassword.value = null;
     timezone.value = null;
-    lang.value = null;
     errorMessage.value = null;
     if (resetStep) {
       step.value = SIGN_UP_STEPS.USERNAME;
@@ -160,6 +146,6 @@ export const useSignUpFlowStore = defineStore('signUpFlow', () => {
   };
 
   return {
-    name, username, password, confirmPassword, timezone, lang, errorMessage, step, nextStep, fullUsername, verificationEmail, submit, $reset,
+    name, username, password, confirmPassword, timezone, errorMessage, step, nextStep, fullUsername, verificationEmail, submit, $reset,
   };
 });

@@ -528,7 +528,7 @@ class OIDCRefreshSession(SessionRefresh):
         refresh their session.
         """
         default_response = HttpResponseForbidden()
-        xhr_response_json = {'error': 'the authentication session has expired', 'type': 'auth_error'}
+        xhr_response_json = {'error': _('the authentication session has expired'), 'type': 'auth_error'}
         if prompt_reauth:
             # The id_token has expired, so we have to re-authenticate silently.
             refresh_url = self._prepare_reauthorization(request)

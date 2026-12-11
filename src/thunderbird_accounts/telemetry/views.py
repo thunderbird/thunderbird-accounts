@@ -6,6 +6,7 @@ import logging
 
 from django.conf import settings
 from django.http import JsonResponse
+from django.utils.translation import gettext as _
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
@@ -34,14 +35,14 @@ def stalwart_webhook(request):
     secret = settings.STALWART_WEBHOOK_SECRET
     if not secret and not settings.IS_DEV:
         logger.error('STALWART_WEBHOOK_SECRET not configured, rejecting webhook')
-        return JsonResponse({'error': 'webhook not configured'}, status=503)
+        return JsonResponse({'error': _('webhook not configured')}, status=503)
     if secret and not _verify_signature(request, secret):
-        return JsonResponse({'error': 'invalid signature'}, status=403)
+        return JsonResponse({'error': _('invalid signature')}, status=403)
 
     try:
         payload = json.loads(request.body)
     except json.JSONDecodeError:
-        return JsonResponse({'error': 'invalid json'}, status=400)
+        return JsonResponse({'error': _('invalid json')}, status=400)
 
     events = payload.get('events', [])
     if events:

@@ -81,3 +81,6 @@ keycloak/providers/
 /src/thunderbird_accounts/locale/*/LC_MESSAGES/django.mo
 /keycloak/themes/tbpro/login/messages/messages_*.properties
 !/keycloak/themes/tbpro/login/messages/messages_en.properties
+/keycloak/themes/tbpro/account/messages/messages_*.properties
+!/keycloak/themes/tbpro/account/messages/messages_en.properties
+/keycloak/themes/tbpro/welcome/redirects.json

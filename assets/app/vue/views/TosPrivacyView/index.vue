@@ -263,7 +263,14 @@ h1 {
 
   .buttons {
     display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
     gap: 1rem;
+
+    @media (max-width: 36rem) {
+      flex-direction: column;
+      width: 100%;
+    }
   }
 
   .questions-to-support {

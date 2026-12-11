@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { LoadingSkeleton } from '@thunderbirdops/services-ui';
+import { formatBytes } from '@/views/DashboardView/formatters';
 
 defineProps<{
   name: string;
@@ -9,8 +10,8 @@ defineProps<{
 }>();
 
 const TBPRO_DEFAULT_PLAN = {
-  mail_storage: '30', // GB
-  send_storage: '60', // GB
+  mail_storage: 30 * 1024 ** 3,
+  send_storage: 60 * 1024 ** 3,
   num_domains: '3',
   num_inboxes: '1',
   num_email_addresses: '15',
@@ -38,7 +39,7 @@ const TBPRO_DEFAULT_PLAN = {
       <li>
         <i18n-t keypath="components.planCard.features.mailStorage">
           <template #size>
-            <strong>{{ TBPRO_DEFAULT_PLAN.mail_storage }} GB</strong>
+            <strong>{{ formatBytes(TBPRO_DEFAULT_PLAN.mail_storage) }}</strong>
           </template>
         </i18n-t>
       </li>
@@ -62,7 +63,7 @@ const TBPRO_DEFAULT_PLAN = {
       <li>
         <i18n-t keypath="components.planCard.features.sendStorage">
           <template #size>
-            <strong>{{ TBPRO_DEFAULT_PLAN.send_storage }} GB</strong>
+            <strong>{{ formatBytes(TBPRO_DEFAULT_PLAN.send_storage) }}</strong>
           </template>
         </i18n-t>
       </li>
@@ -120,6 +121,7 @@ const TBPRO_DEFAULT_PLAN = {
       }
 
       span.price {
+        white-space: nowrap;
         font-family: 'Metropolis', sans-serif;
         font-size: 1.2rem;
       }
@@ -150,6 +152,19 @@ const TBPRO_DEFAULT_PLAN = {
 
     li + li {
       border-block-start: 1px solid #58c9ff33;
+    }
+  }
+}
+
+@container (max-width: 27rem) {
+  .plan-card {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.5rem;
+    overflow-wrap: anywhere;
+
+    .left {
+      max-width: none;
     }
   }
 }

@@ -5,6 +5,7 @@ import re
 from typing import TYPE_CHECKING
 
 import jwt
+from django.utils.translation import gettext as _
 from rest_framework.exceptions import ValidationError
 from rest_framework.request import Request
 
@@ -51,7 +52,7 @@ def sign_out_keycloak_session(
     rejected before they are interpolated into the Account API path.
     """
     if not isinstance(session_id, str) or not KEYCLOAK_SESSION_ID_RE.fullmatch(session_id):
-        raise ValidationError('session_id is not a valid Keycloak session id')
+        raise ValidationError(_('session_id is not a valid Keycloak session id'))
 
     keycloak_client.sign_out_session(user_access_token, session_id)
 

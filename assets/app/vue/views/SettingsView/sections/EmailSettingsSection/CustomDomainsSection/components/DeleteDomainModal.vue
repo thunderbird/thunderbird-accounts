@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { getApiErrorMessage } from '@/composables/useFetch';
 import { BaseButton, CheckboxInput, DangerButton, ModalDialog, NoticeBar, NoticeBarTypes } from '@thunderbirdops/services-ui';
 
 // Shared state
@@ -48,7 +49,7 @@ const handleDelete = async () => {
       errorMessage.value = data.error;
     }
   } catch (error) {
-    errorMessage.value = String(error);
+    errorMessage.value = getApiErrorMessage(error, t('views.error.fallbackError'));
   } finally {
     isDeleting.value = false;
   }

@@ -440,7 +440,7 @@
             "action": "Set up account",
             "notInterested": "Not interested",
             "planInfoError": "Plan info or paddle token is missing.",
-            "paddleError": "Failed to retrieve price information. Error: {error}"
+            "paddleError": "Failed to retrieve price information."
           },
           "step2": {
             "title": "Set a password",
@@ -449,6 +449,7 @@
             "confirmPasswordHelp": "Re-enter your password to confirm.",
             "yourNameHelp": "Set the name people will see when you send emails.",
             "confirmPasswordDoesNotMatchError": "Password and confirm password must match.",
+            "passwordRequirementsError": "Your password does not meet the requirements. Choose a different password and try again.",
             "action": "Next"
           },
           "step3": {
@@ -469,6 +470,12 @@
       "multiFactorAuthentication": "Multi-factor Authentication",
       "multiFactorAuthenticationDescription": "Multi-factor authentication (MFA) adds an extra layer of security by requiring more than a password to sign in. We recommend setting up at least two methods to avoid lockout. You can change or remove MFA methods anytime on this screen.",
       "multiFactorAuthenticationLearnMore": "Learn more about MFA",
+      "supportLinks": {
+        "setUp": "How to Set Up Multi-Factor Authentication (MFA)",
+        "recoverAccess": "Recovering Access If You Lose Your MFA Device",
+        "manageMethods": "Managing Your MFA Methods (Phone, Email, App)",
+        "backupCodes": "Understanding Backup Codes and How To Use Them"
+      },
       "authenticationMethods": "Authentication Methods",
       "confirmRemoveAuthenticatorApp": "Remove authenticator app?",
       "confirmRemoveAuthenticatorAppDescription": "Your recovery codes will also be removed, and you will need to set up a new authenticator app before multi-factor authentication is enabled again.",
@@ -575,6 +582,9 @@
       }
     },
     "privacyAndData": {
+      "supportLinks": {
+        "accountHelp": "Need help with your account?"
+      },
       "deleteAccountData": "Delete Account Data",
       "deleteAccountDataText": "This will permanently delete your Thundermail account and all data. You cannot reactivate your account.",
       "deleteAccountWill": "Deleting your Thundermail account will:",
@@ -606,8 +616,12 @@
       "errorDeclining": "Failed to record decline. Please try again."
     },
     "subscribe": {
+      "loadingPlan": "Loading plan…",
       "lineItems": {
+        "annual": "Annual",
         "annualLong": "Annual Subscription",
+        "monthly": "Monthly",
+        "monthlyLong": "Monthly Subscription",
         "dueOn": "Due {0}",
         "quantity": "Qty: {0}",
         "subtotal": "Subtotal",
@@ -641,6 +655,7 @@
       "emailAddressLabel": "Your email address",
       "nameLabel": "Preferred name",
       "fileUploadLabel": "Files",
+      "uploadFiles": "Upload files",
       "dragAndDropFilesText": "Drag & drop files here, or click to upload",
       "filesSelectedText": "{count} file(s) selected. Drag & drop more files here, or click to upload",
       "remove": "Remove",

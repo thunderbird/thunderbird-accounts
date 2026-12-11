@@ -1,6 +1,7 @@
 import json
 import re
 from django.utils.html import strip_tags
+from django.utils.translation import gettext, override
 from unittest.mock import patch, Mock
 
 import requests
@@ -11,13 +12,40 @@ from django.test import SimpleTestCase, TestCase, Client as RequestClient, Reque
 from django.urls import reverse
 from pathlib import Path
 
+from thunderbird_accounts.authentication.exceptions import AuthenticationUnavailable
 from thunderbird_accounts.authentication.models import User
 from thunderbird_accounts.core.tests.utils import build_stalwart_account
-from thunderbird_accounts.core.views import PUBLIC_VUE_ROUTES, home
+from thunderbird_accounts.core.views import PUBLIC_VUE_ROUTES, handle_500, home
 from thunderbird_accounts.legal.models import LegalDocument, LegalDocumentResponse
 from thunderbird_accounts.mail.exceptions import AppPasswordSetError, InvalidJMapResponseError, JMapOriginMismatchError
 from thunderbird_accounts.mail.models import Account, Domain
 from thunderbird_accounts.subscription.models import Subscription
+
+
+class ErrorPageTestCase(SimpleTestCase):
+    @override('fr')
+    def test_error_title_and_language_reach_vue_and_noscript(self):
+        for error, title in (
+            (RuntimeError(), 'Unknown Error'),
+            (AuthenticationUnavailable(), 'Thunderbird Accounts is currently unavailable'),
+        ):
+            with self.subTest(title=title):
+                try:
+                    raise error
+                except RuntimeError:
+                    response = handle_500(RequestFactory().get('/sign-up')).render()
+
+                page = json.loads(strip_tags(response.context_data['page_load_data_script']))
+                self.assertEqual(page, {'errorTitle': gettext(title), 'language': 'fr', 'isErrorPage': True})
+                self.assertContains(response, 'id="pageLoadData"', status_code=500)
+                self.assertContains(response, f'<h2>{gettext(title)}</h2>', status_code=500)
+
+    def test_status_link_is_rendered_in_the_noscript_message(self):
+        request = RequestFactory().get('/')
+        response = handle_500(request).render()
+
+        self.assertContains(response, '<a href="https://status.tb.pro/">status page</a>', status_code=500)
+        self.assertNotContains(response, '{{ website }}', status_code=500)
 
 
 class PublicVueRouteSyncTestCase(SimpleTestCase):

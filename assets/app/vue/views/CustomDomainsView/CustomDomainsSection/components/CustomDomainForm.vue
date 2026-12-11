@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { getApiErrorMessage } from '@/composables/useFetch';
 import { PrimaryButton, TextInput, NoticeBar, NoticeBarTypes } from '@thunderbirdops/services-ui';
 import { PhWarningCircle, PhWarningOctagon } from '@phosphor-icons/vue';
 
@@ -428,11 +429,11 @@ const handleDNSRecords = async (domainName: string) => {
       applyVerificationResult(domainName, validationResult(remoteDNSRecords), { showMissingIssues: false });
     } else {
       console.error(remoteDNSRecords.error);
-      customDomainError.value = remoteDNSRecords.error;
+      customDomainError.value = remoteDNSRecords.error || t('views.error.fallbackError');
     }
   } catch (error) {
     console.error(error);
-    customDomainError.value = String(error);
+    customDomainError.value = getApiErrorMessage(error, t('views.error.fallbackError'));
   }
 }
 
@@ -457,12 +458,12 @@ const onCreateCustomDomain = async () => {
     } else {
       console.error(data.error);
       domainAlreadyConfigured.value = false;
-      customDomainError.value = data.error ?? '';
+      customDomainError.value = data.error || t('views.error.fallbackError');
     }
   } catch (error) {
     console.error(error);
     domainAlreadyConfigured.value = false;
-    customDomainError.value = String(error);
+    customDomainError.value = getApiErrorMessage(error, t('views.error.fallbackError'));
   } finally {
     isAddingCustomDomain.value = false;
   }
@@ -503,11 +504,12 @@ const onVerifyDomain = async () => {
       customDomainError.value = null;
       domainAlreadyConfigured.value = false;
     } else {
+      customDomainError.value = data.error || null;
       emit('custom-domain-verified', { name: customDomain.value, status: DOMAIN_STATUS.FAILED });
     }
   } catch (error) {
     emit('custom-domain-verified', { name: customDomain.value, status: DOMAIN_STATUS.FAILED });
-    customDomainError.value = String(error);
+    customDomainError.value = getApiErrorMessage(error, t('views.error.fallbackError'));
   } finally {
     isVerifyingDomain.value = false;
   }

@@ -122,7 +122,7 @@ def set_account_language(request: Request):
 def get_active_sessions(request: Request):
     user_access_token = get_user_access_token(request)
     if not user_access_token:
-        raise NotAuthenticated('OIDC session has expired')
+        raise NotAuthenticated(_('OIDC session has expired'))
 
     keycloak_client = KeycloakAccountClient()
     sessions = keycloak_client.get_active_sessions(user_access_token)
@@ -136,7 +136,7 @@ def get_active_sessions(request: Request):
 def get_connected_apps(request: Request):
     user_access_token = get_user_access_token(request)
     if not user_access_token:
-        raise NotAuthenticated('OIDC session has expired')
+        raise NotAuthenticated(_('OIDC session has expired'))
 
     keycloak_client = KeycloakAccountClient()
     connected_apps = keycloak_client.get_connected_apps(user_access_token)
@@ -367,6 +367,7 @@ def sign_up(request: Request):
             name=display_name or None,
             password=data.get('password'),
             send_action_email=KeycloakRequiredAction.VERIFY_EMAIL,
+            email_language=request.LANGUAGE_CODE,
             verified_email=False,
         )
 
@@ -389,7 +390,9 @@ def sign_up(request: Request):
             status=400,
         )
     except ImportUserError as ex:
+        message = _('There was an unknown error, please try again later.')
         if ex.is_already_exists or ex.is_validation_error:
+            message = generic_email_error
             logging.info(
                 f'Sign up rejected by Keycloak (status={ex.status_code or "none"}, error={ex.error_desc or "unknown"})',
             )
@@ -399,7 +402,7 @@ def sign_up(request: Request):
             sentry_sdk.capture_exception(ex)
         return Response(
             {
-                'error': ex.error_desc if ex.error_desc else _('There was an unknown error, please try again later.'),
+                'error': message,
                 'type': ex.error_code if ex.error_code else 'unknown-error',
             },
             status=400 if ex.error_code else 500,
@@ -415,11 +418,11 @@ def sign_out_session(request: Request):
     session_id = request.data.get('session_id')
 
     if not session_id:
-        raise ValidationError('session_id is required')
+        raise ValidationError(_('session_id is required'))
 
     user_access_token = get_user_access_token(request)
     if not user_access_token:
-        raise NotAuthenticated('OIDC session has expired')
+        raise NotAuthenticated(_('OIDC session has expired'))
 
     keycloak_client = KeycloakAccountClient()
     sign_out_keycloak_session(request, keycloak_client, user_access_token, session_id)
@@ -433,11 +436,11 @@ def sign_out_session(request: Request):
 def revoke_connected_app(request: Request):
     client_id = request.data.get('client_id')
     if not client_id:
-        raise ValidationError('client_id is required')
+        raise ValidationError(_('client_id is required'))
 
     user_access_token = get_user_access_token(request)
     if not user_access_token:
-        raise NotAuthenticated('OIDC session has expired')
+        raise NotAuthenticated(_('OIDC session has expired'))
 
     keycloak_client = KeycloakAccountClient()
     try:
@@ -445,6 +448,6 @@ def revoke_connected_app(request: Request):
     except requests.HTTPError as ex:
         if ex.response is not None and ex.response.status_code == 404:
             logging.info(f'[revoke_connected_app] Keycloak has no client {client_id!r}; nothing to revoke')
-            raise NotFound('Connected app not found')
+            raise NotFound(_('Connected app not found'))
         raise
     return Response({'success': True, 'signed_out_current_session': signed_out_current_session})

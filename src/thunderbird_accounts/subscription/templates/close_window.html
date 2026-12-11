@@ -1,8 +1,10 @@
-<html lang="en">
+{% load i18n %}
+{% get_current_language as LANGUAGE_CODE %}
+<html lang="{{ LANGUAGE_CODE }}">
 <head></head>
 <body>
-<p>You may close this window.</p>
-<noscript>...you'll need to close the window manually because you do not have javascript enabled. Sorry!</noscript>
+<p>{% translate "You may close this window." %}</p>
+<noscript>{% translate "…you’ll need to close the window manually because you do not have JavaScript enabled. Sorry!" %}</noscript>
 <script>window.close();</script>
 </body>
 </html>

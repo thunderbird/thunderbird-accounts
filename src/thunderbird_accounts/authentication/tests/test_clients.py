@@ -5,6 +5,7 @@ from django.test import SimpleTestCase, TestCase, override_settings
 
 from thunderbird_accounts.authentication.clients import KeycloakAccountClient, KeycloakClient, RequestMethods
 from thunderbird_accounts.authentication.exceptions import ImportUserError, LogoutUserError, RoleMappingError
+from thunderbird_accounts.authentication.utils import KeycloakRequiredAction
 from thunderbird_accounts.core.tests.utils import build_keycloak_success_response
 
 OIDC_ID = 'd0e5c511-c78e-48be-a9ff-b7d3d8562ce4'
@@ -422,6 +423,60 @@ class KeycloakAccountClientTestCase(TestCase):
         self.assertEqual(user_token, self.USER_TOKEN)
         self.assertEqual(method, RequestMethods.DELETE)
         self.assertEqual(result, {'success': True})
+
+
+@override_settings(
+    KEYCLOAK_API_ENDPOINT='https://auth.example.org/admin/realms/test/',
+    ALLOWED_EMAIL_DOMAINS=['example.org'],
+    PUBLIC_BASE_URL='https://accounts.example.org/',
+    OIDC_RP_CLIENT_ID='accounts',
+)
+@patch('thunderbird_accounts.authentication.clients.requests.request')
+class KeycloakEmailTestCase(SimpleTestCase):
+    def test_only_verification_email_uses_the_signup_language(self, request):
+        client = KeycloakClient()
+        client.access_token = 'token'
+        request.return_value = build_keycloak_success_response(return_headers={'Location': f'/users/{OIDC_ID}'})
+        client.import_user(
+            'user@example.org',
+            'backup@example.com',
+            timezone='UTC',
+            verified_email=False,
+            send_action_email=KeycloakRequiredAction.VERIFY_EMAIL,
+            email_language='ja',
+        )
+
+        create, verify = request.call_args_list
+        self.assertEqual(create.kwargs['json']['attributes'], {'zoneinfo': 'UTC'})
+        self.assertNotIn('Accept-Language', create.kwargs['headers'])
+        self.assertEqual(verify.kwargs['method'], 'put')
+        self.assertTrue(verify.kwargs['url'].endswith(f'/users/{OIDC_ID}/send-verify-email'))
+        self.assertEqual(verify.kwargs['headers']['Accept-Language'], 'ja')
+        self.assertIsNone(verify.kwargs['data'])
+        self.assertEqual(
+            verify.kwargs['params'],
+            {
+                'lifespan': 259200,
+                'client_id': 'accounts',
+                'redirect_uri': 'https://accounts.example.org/login/',
+            },
+        )
+
+    def test_password_reset_still_uses_execute_actions(self, request):
+        client = KeycloakClient()
+        client.access_token = 'token'
+        request.return_value = build_keycloak_success_response(return_headers={'Location': f'/users/{OIDC_ID}'})
+        client.import_user(
+            'user@example.org',
+            'backup@example.com',
+            timezone='UTC',
+            send_action_email=KeycloakRequiredAction.UPDATE_PASSWORD,
+        )
+
+        reset = request.call_args.kwargs
+        self.assertTrue(reset['url'].endswith(f'/users/{OIDC_ID}/execute-actions-email'))
+        self.assertEqual(reset['data'], '["UPDATE_PASSWORD"]')
+        self.assertNotIn('Accept-Language', reset['headers'])
 
 
 @patch.object(KeycloakClient, 'request')

@@ -1,6 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { AuthRedirectError, AuthSessionError, useAuthFetch } from './useFetch';
+import { ApiError, AuthRedirectError, AuthSessionError, getApiErrorMessage, useAuthFetch } from './useFetch';
+
+describe('getApiErrorMessage', () => {
+  it('preserves translated API messages and hides technical errors', () => {
+    const fallback = 'Translated fallback';
+    expect(getApiErrorMessage(new ApiError('Translated validation error'), fallback)).toBe('Translated validation error');
+    expect(getApiErrorMessage(new AuthSessionError('Translated session error'), fallback)).toBe('Translated session error');
+    expect(getApiErrorMessage(new ApiError(), fallback)).toBe(fallback);
+    expect(getApiErrorMessage(new TypeError('Failed to fetch'), fallback)).toBe(fallback);
+    expect(getApiErrorMessage(new SyntaxError('Invalid JSON'), fallback)).toBe(fallback);
+  });
+});
 
 describe('useAuthFetch', () => {
   afterEach(() => {

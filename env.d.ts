@@ -51,6 +51,7 @@ declare global {
       tbProWaitListUrl?: string;
       tbProPrimaryDomain?: string;
       webmailUrl?: string;
+      appInitiatedAction?: 'true' | 'false';
       currentView?: Record<string, any>;
       serverMessages: ServerMessage[];
       needsTosAcceptance?: boolean;

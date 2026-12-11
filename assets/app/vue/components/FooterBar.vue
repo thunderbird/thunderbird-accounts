@@ -94,6 +94,10 @@ const thunderbirdLogoSrc = new URL('@/assets/svg/thunderbird-logo.svg', import.m
 </template>
 
 <style scoped>
+:deep(.mozilla-navigation-content ul) {
+  flex-wrap: wrap;
+}
+
 nav {
   display: flex;
   flex-direction: column;
