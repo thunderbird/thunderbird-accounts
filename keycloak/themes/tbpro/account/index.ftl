@@ -5,8 +5,8 @@
     <title></title>
   </head>
   <body>
-    <script>window.location.href = '${properties.tbproHomeUrl}'</script>
-    <p>If you are not automatically redirected to Thunderbird Accounts, you can follow this link:</p>
-    <a href="${properties.tbproHomeUrl}" target="_blank">${properties.tbproHomeUrl}</a>
+    <p>${msg("accountsRedirectHelp")}</p>
+    <a id="accounts" href="${properties.tbproHomeUrl}" target="_blank">${properties.tbproHomeUrl}</a>
+    <script>window.location.href = document.getElementById('accounts').href</script>
   </body>
 </html>

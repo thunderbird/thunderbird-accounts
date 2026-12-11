@@ -1,18 +1,18 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
+import { computed } from 'vue';
 import { VisualDivider } from '@thunderbirdops/services-ui';
 import NeedSupportCard from '@/components/NeedSupportCard.vue';
 import AuthenticationMethods from './components/AuthenticationMethods.vue';
 
 const { t } = useI18n();
 
-/* TODO: Not in i18n yet as these are TBD */
-const supportLinks = [
-  { label: 'How to Set Up Multi-Factor Authentication (MFA)', link: '#' },
-  { label: 'Recovering Access If You Lose Your MFA Device', link: '#' },
-  { label: 'Managing Your MFA Methods (Phone, Email, App)', link: '#' },
-  { label: 'Understanding Backup Codes and How To Use Them', link: '#' },
-];
+const supportLinks = computed(() => [
+  { label: t('views.manageMfa.supportLinks.setUp'), link: '#' },
+  { label: t('views.manageMfa.supportLinks.recoverAccess'), link: '#' },
+  { label: t('views.manageMfa.supportLinks.manageMethods'), link: '#' },
+  { label: t('views.manageMfa.supportLinks.backupCodes'), link: '#' },
+]);
 </script>
 
 <script lang="ts">

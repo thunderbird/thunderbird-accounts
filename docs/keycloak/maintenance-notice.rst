@@ -26,9 +26,9 @@ How it works
   shown literally.
 * A realm override replaces a theme message for that realm. Keycloak stores it in its database, shares it across
   nodes, and keeps it across restarts.
-* On each page load, Accounts fetches the English login messages from Keycloak in the browser
-  (``/resources/tbpro/login/en``, about 45 KB) and applies the same rules to the type and status URL. The notice
-  appears once that request finishes; if it fails, Accounts shows no notice.
+* Accounts requests the login messages for the active display language from
+  ``/resources/tbpro/login/{language}``. If the notice is blank or the request fails, Accounts tries English
+  unless it already requested English. The notice type and status URL follow the same rules as on the login page.
 
 Turning the notice on or off
 ----------------------------
@@ -87,8 +87,6 @@ Limitations
   Accounts can show it. That needs a notice outside Keycloak.
 * Of the Keycloak pages, only the login screen shows the notice. Registration, password reset and other Keycloak pages
   do not. Accounts pages without the standard header (sign-up, and the error and not-found pages) do not either.
-* Overrides are per locale. The realm offers English and German, and German falls back to the English override
-  because the theme has no German messages. If the theme gains ``messages_de.properties`` with a
-  ``maintenanceNotice`` line, German visitors see that instead, so set a German override too. Accounts always shows
-  the English override.
+* Overrides are per locale. Set the notice and link for each supported language so the Keycloak login page
+  can display them. Accounts uses the English notice as a fallback. Remove all overrides when the incident ends.
 * There is no scheduled start or end time; turn the notice on and off by hand.

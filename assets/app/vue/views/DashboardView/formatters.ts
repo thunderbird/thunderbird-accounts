@@ -7,33 +7,23 @@ import * as currencies from 'dinero.js/currencies';
 /**
  * Converts bytes to the most appropriate unit (KB, MB, or GB) with the unit label
  * @param bytes - The number of bytes to convert
- * @returns The value with unit as a string (e.g., "30 GB", "1 KB"), formatted without unnecessary decimals
+ * @returns The localized size rounded down to whole units (e.g., "30 GB", "1 kB")
  */
-export const formatBytes = (bytes: string | null): string | null => {
-  if (!bytes || bytes === '0') return '0 B';
-
-  const bytesNum = parseFloat(bytes);
-
-  // Determine the appropriate unit
-  const units = [
-    { threshold: 1024 * 1024 * 1024, label: 'GB', divisor: 1024 * 1024 * 1024 },
-    { threshold: 1024 * 1024, label: 'MB', divisor: 1024 * 1024 },
-    { threshold: 1024, label: 'KB', divisor: 1024 },
-  ];
-
-  for (const unit of units) {
-    if (bytesNum >= unit.threshold) {
-      const value = bytesNum / unit.divisor;
-
-      // Flooring the value as we don't need decimals for the UI
-      const formatted = Math.floor(value);
-      return `${formatted} ${unit.label}`;
-    }
+export const formatBytes = (bytes: string | number | null): string => {
+  const units = ['byte', 'kilobyte', 'megabyte', 'gigabyte'];
+  let value = Number(bytes) || 0;
+  let index = 0;
+  while (value >= 1024 && index < units.length - 1) {
+    value /= 1024;
+    index++;
   }
 
-  // If less than 1 KB, return in bytes
-  return `${bytesNum} B`;
-}
+  return new Intl.NumberFormat(i18n.locale.value, {
+    style: 'unit',
+    unit: units[index],
+    unitDisplay: index === 0 ? 'long' : 'short',
+  }).format(Math.floor(value));
+};
 
 /**
  * Converts used/total storage into a CSS width percentage for a progress bar, capped at 100%

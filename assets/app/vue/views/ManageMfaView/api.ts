@@ -1,4 +1,4 @@
-import { useAuthFetch } from "@/composables/useFetch";
+import { ApiError, useAuthFetch } from "@/composables/useFetch";
 
 export interface TotpCredential {
   id: string;
@@ -80,7 +80,7 @@ const parseJsonResponse = async <T>(response: Response): Promise<T> => {
   }
 
   if (!response.ok || data.success === false) {
-    throw new Error(data.error || response.statusText);
+    throw new ApiError(data.error);
   }
 
   return data;

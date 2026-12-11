@@ -1,5 +1,6 @@
 import { ref, type Ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { getApiErrorMessage } from '@/composables/useFetch';
 import { MfaReauthenticationRequiredError } from './api';
 
 interface RunOptions {
@@ -42,7 +43,7 @@ export function useMfaAction() {
         return undefined;
       }
 
-      errorMessage.value = error instanceof Error ? error.message : t(fallbackErrorKey);
+      errorMessage.value = getApiErrorMessage(error, t(fallbackErrorKey));
       return undefined;
     } finally {
       loading.value = false;

@@ -34,7 +34,7 @@ const showSecuritySettings = isWaffleFlagActive(WAFFLE_FLAG.ACTIVE_LOGINS);
 // If the page template is marked as error page, only show the error page.
 const routes: RouteRecordRaw[] = window._page?.isErrorPage ? [
   {
-    path: '/',
+    path: '/:pathMatch(.*)*',
     name: 'error',
     component: ErrorView,
     meta: {
@@ -215,15 +215,8 @@ const router = createRouter({
 });
 
 router.beforeEach((to, _from) => {
-  const isErrorPage = window._page?.isErrorPage || false;
-  // Annoying logic here, split up into nested if to be more readable.
-  if (isErrorPage) {
-    // Either go the error page, or short-circuit the function to avoid redirect loop
-    if (to.name === 'error') {
-      return true;
-    }
-
-    return { name: 'error' }
+  if (window._page?.isErrorPage) {
+    return true;
   }
 
   const isAuthenticated = window._page?.isAuthenticated;

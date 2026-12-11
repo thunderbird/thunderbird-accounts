@@ -1,19 +1,19 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
 import { LoadingSkeleton, NoticeBar, NoticeBarTypes, VisualDivider } from '@thunderbirdops/services-ui';
-import { initializePaddle, PaddleEventData, CheckoutEventNames } from '@paddle/paddle-js';
+import { initializePaddle, PaddleEventData, CheckoutEventNames, type CheckoutEventsItem } from '@paddle/paddle-js';
 import CardContainer from '@/components/CardContainer.vue';
 import { onUnmounted, ref } from 'vue';
 import { useLocalStorage } from '@vueuse/core';
 import { PADDLE_TRANSACTION_STORAGE_KEY } from '@/defines';
 import { useAuthFetch } from '@/composables/useFetch';
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 
 const csrfToken = window._page.csrfToken;
 
 const initCurrencyFormatter = (code: string) => {
-  return new Intl.NumberFormat(undefined, {
+  return new Intl.NumberFormat(locale.value, {
     style: 'currency',
     currency: code,
   });
@@ -42,17 +42,18 @@ const paddleLoading = ref(true);
 const paddleUnknownError = ref(false);
 
 // Placeholder information for the skeletons
+const loadingPrice = currencyFormatter.format(0);
 const order_summary = ref({
   currency_code: 'USD',
-  total: 'US$000.00',
-  planName: 'Placeholder plan name',
+  total: loadingPrice,
+  planName: t('views.subscribe.loadingPlan'),
   planDuration: null,
   planDurationLong: null,
   quantity: 1,
-  subtotal: 'US$000.00',
-  taxes: 'US$000.00',
-  dueToday: 'US$000.00',
-  dueOnRenewal: 'US$000.00',
+  subtotal: loadingPrice,
+  taxes: loadingPrice,
+  dueToday: loadingPrice,
+  dueOnRenewal: loadingPrice,
 });
 
 /**
@@ -145,6 +146,23 @@ const openCheckout = (paddleItems: any, signedUserId: string, discountId: string
   paddle.Checkout.open(checkoutOptions);
 };
 
+const getPlanDuration = ({ billing_cycle: cycle, price_name: name }: CheckoutEventsItem) => {
+  // Paddle can omit billing_cycle from checkout events.
+  if (cycle ? cycle.interval === 'year' && cycle.frequency === 1 : name === 'Annual') {
+    return {
+      planDuration: t('views.subscribe.lineItems.annual'),
+      planDurationLong: t('views.subscribe.lineItems.annualLong'),
+    };
+  }
+  if (cycle ? cycle.interval === 'month' && cycle.frequency === 1 : name === 'Monthly') {
+    return {
+      planDuration: t('views.subscribe.lineItems.monthly'),
+      planDurationLong: t('views.subscribe.lineItems.monthlyLong'),
+    };
+  }
+  return { planDuration: name, planDurationLong: null };
+};
+
 /**
  * Callback to handle Paddle checkout events
  * We use this to update our cart with real data as the user clicks and types around the Paddle checkout iframe.
@@ -217,8 +235,7 @@ const onPaddleEvent = async (evt: PaddleEventData) => {
       currency_code: data.currency_code,
       total: currencyFormatter.format(data.totals.total),
       planName: planName.value,
-      planDuration: data.items[0].price_name,
-      planDurationLong: t('views.subscribe.lineItems.annualLong').toLowerCase(),
+      ...getPlanDuration(data.items[0]),
       quantity: 1,
       subtotal: currencyFormatter.format(data.totals.subtotal),
       taxes: currencyFormatter.format(data.totals.tax),
@@ -269,6 +286,7 @@ const setupPaddle = async () => {
     eventCallback: onPaddleEvent,
     checkout: {
       settings: {
+        locale: locale.value,
         successUrl: `${window.location.origin}/subscription/paddle/complete/`,
         displayMode: 'inline',
         frameTarget: 'paddle-checkout',
@@ -315,7 +333,7 @@ export default {
               <h3>{{ order_summary.total }}</h3>
             </loading-skeleton>
           </li>
-          <li class="summary__plan-duration-long">
+          <li v-if="paddleLoading || order_summary.planDurationLong" class="summary__plan-duration-long">
             <loading-skeleton :is-loading="paddleLoading">
               {{ order_summary.planDurationLong }}
             </loading-skeleton>
@@ -328,7 +346,7 @@ export default {
               {{ order_summary.planName }}
             </loading-skeleton>
           </li>
-          <li class="summary__plan-duration">
+          <li v-if="paddleLoading || order_summary.planDuration" class="summary__plan-duration">
             <loading-skeleton :is-loading="paddleLoading">
               {{ order_summary.planDuration }}
             </loading-skeleton>

@@ -20,15 +20,13 @@ import { storeToRefs } from 'pinia';
 import { PhX } from '@phosphor-icons/vue';
 import { onMounted } from 'vue';
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const route = useRoute();
 const signUpFlowStore = useSignUpFlowStore();
 const isSignUpComplete = route.name === 'sign-up-complete';
 
-const { lang, timezone, step, verificationEmail, errorMessage } = storeToRefs(signUpFlowStore);
+const { timezone, step, verificationEmail, errorMessage } = storeToRefs(signUpFlowStore);
 
-// We only support english right now :(
-lang.value = 'en';
 timezone.value = Intl.DateTimeFormat().resolvedOptions().timeZone ?? 'UTC';
 
 // TODO: Remove me
@@ -36,7 +34,7 @@ timezone.value = Intl.DateTimeFormat().resolvedOptions().timeZone ?? 'UTC';
 window._page.currentView = {
   errors: [],
   clientUrl: window.location.origin,
-  currentLocale: lang.value,
+  currentLocale: locale.value,
   tbProPrimaryDomain: window._page.tbProPrimaryDomain,
   attributes: {
     'username': route.query?.username || null,

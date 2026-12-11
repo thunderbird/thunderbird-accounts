@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onBeforeUnmount } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { getApiErrorMessage } from '@/composables/useFetch';
 import { PhDotsThreeVertical } from '@phosphor-icons/vue';
 
 // Types
@@ -45,7 +46,7 @@ const handleDelete = async () => {
       emit('delete-alias-error', response.error);
     }
   } catch (error) {
-    emit('delete-alias-error', error instanceof Error ? error.message : String(error));
+    emit('delete-alias-error', getApiErrorMessage(error, t('views.error.fallbackError')));
   } finally {
     isDeleting.value = false;
     showMenu.value = false;

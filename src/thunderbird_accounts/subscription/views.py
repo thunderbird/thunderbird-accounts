@@ -27,6 +27,7 @@ from thunderbird_accounts.mail.exceptions import AccountNotFoundError
 from thunderbird_accounts.mail.types import stalwart
 from thunderbird_accounts.authentication.permissions import IsValidPaddleWebhook
 from thunderbird_accounts.subscription import tasks
+from thunderbird_accounts.subscription.utils import get_plan_description
 from thunderbird_accounts.subscription.send_client import (
     SendClientError,
     SendUserNotFound,
@@ -322,7 +323,7 @@ def get_subscription_plan_info(request: Request, paddle: Client):
     # Build the response
     subscription_info = {
         'name': plan.name,
-        'description': subscription_item.product.description or '',
+        'description': get_plan_description(subscription_item.product.description),
         'features': {
             'mailStorage': quota,  # The mail storage quota source of truth is Stalwart
             'sendStorage': plan.send_storage_bytes,
@@ -343,15 +344,15 @@ def get_subscription_plan_info(request: Request, paddle: Client):
 
 @login_required
 @require_http_methods(['POST'])
-@active_subscription_required(error_message='No active subscription found', status=404)
+@active_subscription_required(error_message=_('No active subscription found'), status=404)
 def get_send_storage_info(request: Request):
     """Returns the user's Send storage usage, retrieved from Send's internal API."""
 
     if not waffle.flag_is_active(request, settings.WAFFLE_FLAG_SEND_STORAGE):
-        return JsonResponse({'success': False, 'error': 'Not found'}, status=404)
+        return JsonResponse({'success': False, 'error': _('Not found')}, status=404)
 
     if not is_send_api_configured():
-        return JsonResponse({'success': False, 'error': 'Send storage information is unavailable'}, status=503)
+        return JsonResponse({'success': False, 'error': _('Send storage information is unavailable')}, status=503)
 
     try:
         usage = get_send_storage_usage(request.user.oidc_id)
@@ -361,6 +362,6 @@ def get_send_storage_info(request: Request):
         usage = {'active': 0, 'limit': (plan.send_storage_bytes if plan else None) or 0}
     except SendClientError as e:
         logging.error(f'Error getting Send storage usage: {e}')
-        return JsonResponse({'success': False, 'error': 'Error getting Send storage usage'}, status=502)
+        return JsonResponse({'success': False, 'error': _('Error getting Send storage usage')}, status=502)
 
     return JsonResponse({'success': True, 'sendStorage': {'used': usage['active'], 'total': usage['limit']}})

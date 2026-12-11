@@ -217,7 +217,7 @@ realm you can login to any account you created for accounts including admin@exam
 ## Testing translations locally
 
 The German, French, Italian, and Japanese catalogs for Accounts and the Keycloak
-`tbpro` login theme live in [thundermail-l10n](https://github.com/thunderbird/thundermail-l10n).
+`tbpro` themes live in [thundermail-l10n](https://github.com/thunderbird/thundermail-l10n).
 From the Accounts checkout, import the catalogs from a local checkout of that
 repository. The script needs Node.js and, for Accounts, GNU gettext (`msgfmt`).
 
@@ -230,8 +230,13 @@ Restart Accounts, Vite, and Keycloak after importing. Set your browser's
 preferred language and open `/contact` to check Vue. To check Django, open
 `/admin/login/` and check the page language and the translated “Thunderbird
 Accounts Admin Panel” heading. To check Keycloak, open a fresh login session in
-that language and check the sign-in and password-reset pages. The local Compose stack
-mounts the generated catalogs and theme from the checkout. For an existing local
+that language and check the sign-in and password-reset pages. The importer also
+prepares redirect instructions for the account and welcome themes. The welcome
+page uses browser languages because Keycloak renders it outside a realm.
+Keep `accountsRedirectHelp` on one line in plain UTF-8 without placeholders or
+backslash escapes so the two themes display the same text.
+
+The local Compose stack mounts the generated catalogs and theme from the checkout. For an existing local
 realm without config-cli credentials, enable German, French, Italian, and
 Japanese in the `tbpro` realm's localization settings.
 

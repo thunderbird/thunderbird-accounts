@@ -1,12 +1,5 @@
 {% extends 'index.html' %}
-{% load django_vite %}
-{% load helpers %}
-{% load static %}
 {% load i18n %}
-{% block extra_page_params %}
-errorTitle: {{ error_title|to_json|safe|default:'' }},
-isErrorPage: true,
-{% endblock %}
 
 {% block noscript %}
 <style>
@@ -17,9 +10,8 @@ isErrorPage: true,
   }
 </style>
 <div class="center">
-  {% translate 'status page' as status_page_text %}
-  {% set website = '<a href="https://status.tb.pro/">{{ status_page_text }}</a>'}
+  {% translate 'status page' as link_text %}
   <h2>{{ error_title }}</h2>
-  <p>{% translate 'Please visit our {{ website }} for more information.' %}</p>
+  <p>{% blocktranslate %}Please visit our <a href="https://status.tb.pro/">{{ link_text }}</a> for more information.{% endblocktranslate %}</p>
 </div>
 {% endblock %}

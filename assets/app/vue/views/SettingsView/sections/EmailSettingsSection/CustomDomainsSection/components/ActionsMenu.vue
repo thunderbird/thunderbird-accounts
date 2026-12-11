@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onBeforeUnmount } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { getApiErrorMessage } from '@/composables/useFetch';
 import { PhDotsThreeVertical } from '@phosphor-icons/vue';
 
 // Types
@@ -72,10 +73,11 @@ const handleRetry = async () => {
     if (data.success) {
       emit('custom-domain-verified', { name: props.domain.name, status: DOMAIN_STATUS.VERIFIED });
     } else {
+      if (data.error) emit('custom-domain-error', data.error);
       emit('custom-domain-verified', { name: props.domain.name, status: DOMAIN_STATUS.FAILED });
     }
   } catch (error) {
-    emit('custom-domain-error', String(error));
+    emit('custom-domain-error', getApiErrorMessage(error, t('views.error.fallbackError')));
   }
 
   showMenu.value = false;

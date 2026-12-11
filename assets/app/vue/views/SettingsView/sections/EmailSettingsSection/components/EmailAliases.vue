@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { getApiErrorMessage } from '@/composables/useFetch';
 import { NoticeBar, NoticeBarTypes, BaseBadge, BaseBadgeTypes, ToolTip, TooltipPosition } from '@thunderbirdops/services-ui';
 import { PhX, PhInfo } from '@phosphor-icons/vue';
 
@@ -75,7 +76,7 @@ const onAddAlias = async (emailAlias: string, domain: string) => {
       errorMessage.value = response.error;
     }
   } catch (error) {
-    errorMessage.value = error instanceof Error ? error.message : String(error);
+    errorMessage.value = getApiErrorMessage(error, t('views.error.fallbackError'));
   } finally {
     isAddingEmailAlias.value = false;
   }

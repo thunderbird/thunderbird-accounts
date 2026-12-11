@@ -1,8 +1,11 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
+import { i18n } from '@/composables/i18n';
 import { KEYCLOAK_URL } from '@/defines';
 import MaintenanceNotice from './MaintenanceNotice.vue';
+
+const initialLocale = i18n.locale.value;
 
 // The tbpro login theme's defaults, as returned with no realm overrides set.
 const THEME_DEFAULTS = {
@@ -15,6 +18,7 @@ const THEME_DEFAULTS = {
 const mountWithMessages = async (overrides: Record<string, string>) => {
   const messages = { ...THEME_DEFAULTS, ...overrides, otherKey: 'ignored' };
   const fetchMock = vi.fn().mockResolvedValue({
+    ok: true,
     json: async () => Object.entries(messages).map(([key, value]) => ({ key, value })),
   });
   vi.stubGlobal('fetch', fetchMock);
@@ -25,6 +29,7 @@ const mountWithMessages = async (overrides: Record<string, string>) => {
 };
 
 afterEach(() => {
+  i18n.locale.value = initialLocale;
   vi.unstubAllGlobals();
 });
 
@@ -47,6 +52,32 @@ describe('MaintenanceNotice', () => {
       target: '_blank',
       rel: 'noopener',
     });
+  });
+
+  it('requests the active language and displays the localized notice and status link', async () => {
+    i18n.locale.value = 'fr';
+    const { wrapper, fetchMock } = await mountWithMessages({
+      maintenanceNotice: 'Maintenance en cours.',
+      maintenanceNoticeStatusUrl: 'https://status.example.org/',
+      maintenanceNoticeStatusText: 'État des services',
+    });
+
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(`${KEYCLOAK_URL}/resources/tbpro/login/fr`);
+    expect(wrapper.text()).toBe('Maintenance en cours. État des services');
+  });
+
+  it('keeps an English incident visible when there is no translated notice', async () => {
+    i18n.locale.value = 'fr';
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(Response.json([{ key: 'maintenanceNotice', value: '' }]))
+      .mockResolvedValueOnce(Response.json([{ key: 'maintenanceNotice', value: 'Maintenance' }]));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const wrapper = mount(MaintenanceNotice);
+    await flushPromises();
+
+    expect(fetchMock).toHaveBeenNthCalledWith(2, `${KEYCLOAK_URL}/resources/tbpro/login/en`);
+    expect(wrapper.text()).toBe('Maintenance');
   });
 
   it('shows nothing when no notice is set', async () => {

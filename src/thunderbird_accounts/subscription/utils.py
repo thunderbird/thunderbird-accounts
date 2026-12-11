@@ -1,10 +1,19 @@
 from django.db import transaction as dj_transaction
+from django.utils.translation import gettext, gettext_noop
 from thunderbird_accounts.authentication.account_status import sync_user_access
 from thunderbird_accounts.authentication.clients import KeycloakClient
 from thunderbird_accounts.authentication.models import User
 from thunderbird_accounts.mail.tasks import grant_mail_access_role
 from thunderbird_accounts.mail.utils import create_stalwart_account, update_quota_on_stalwart_account
 from thunderbird_accounts.subscription.models import Plan, Price, Subscription
+
+
+# Only known Paddle descriptions belong to the Accounts translation catalog.
+PLAN_DESCRIPTIONS = {gettext_noop('Our initial offering, ideal for most users')}
+
+
+def get_plan_description(description: str | None) -> str:
+    return gettext(description) if description in PLAN_DESCRIPTIONS else description or ''
 
 
 def get_visible_plan_info() -> dict | None:
@@ -18,7 +27,7 @@ def get_visible_plan_info() -> dict | None:
 
     return {
         'name': plan.name,
-        'description': plan.product.description or '',
+        'description': get_plan_description(plan.product.description),
         'prices': [price.paddle_id for price in prices],
     }
 

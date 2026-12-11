@@ -70,11 +70,27 @@ try {
       copyFileSync(join(scratch, locale + '.mo'), destination);
     }
   } else {
-    const bundles = locales.map((locale) => readFileSync(join(catalogs, locale, 'keycloak/messages.properties')));
-    const directory = join(project, 'keycloak/themes/tbpro/login/messages');
-    for (const [index, locale] of locales.entries()) {
-      writeFileSync(join(directory, 'messages_' + locale + '.properties'), bundles[index]);
+    const theme = join(project, 'keycloak/themes/tbpro');
+    const account = join(theme, 'account/messages');
+    // The welcome theme has no message bundle. Share the account theme's plain-text redirect help.
+    const redirects = {};
+    for (const locale of locales) {
+      const filename = 'messages_' + locale + '.properties';
+      const bundle = readFileSync(join(catalogs, locale, 'keycloak/messages.properties'), 'utf8');
+      const help = bundle.match(/^[ \t]*accountsRedirectHelp[ \t]*[=:][ \t]*(.+)$/m)?.[1];
+      let accountBundle = '# encoding: UTF-8\n';
+      if (help) {
+        if (/[\\{}]/.test(help)) {
+          throw new Error(locale + ': accountsRedirectHelp must be plain UTF-8 text without escapes or placeholders');
+        }
+        // Only the account theme passes the text through Java MessageFormat.
+        redirects[locale] = help.replaceAll("''", "'");
+        accountBundle += 'accountsRedirectHelp=' + redirects[locale].replaceAll("'", "''") + '\n';
+      }
+      writeFileSync(join(theme, 'login/messages', filename), bundle);
+      writeFileSync(join(account, filename), accountBundle);
     }
+    writeFileSync(join(theme, 'welcome/redirects.json'), JSON.stringify(redirects));
   }
 
   console.log('Prepared ' + target + ' catalogs from ' + (revision ?? catalogs) + ' (' + locales.join(', ') + ')');

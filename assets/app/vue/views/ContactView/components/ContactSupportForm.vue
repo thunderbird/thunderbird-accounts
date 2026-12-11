@@ -53,6 +53,7 @@ const isLoadingFormFields = ref(true);
 // services-ui's TextInput and TextArea field references for resetting form state
 const emailInput = useTemplateRef('emailInput');
 const dynamicFields = ref<TicketField[]>([]);
+const fieldValues = ref<Record<number, string | number | boolean>>({});
 
 const nativeAttrsForField = (field: TicketField) => {
   switch (field.type) {
@@ -121,15 +122,13 @@ const fetchTicketFields = async () => {
 
       // Initialize dynamic field values in the form object
       data.ticket_fields.forEach((field) => {
-        if (!(field.title in form.value)) {
-          form.value[field.title] = '';
-        }
+        fieldValues.value[field.id] = '';
       });
     } else {
       errorText.value = t('views.contact.errorFetchingFields');
     }
-  } catch (error) {
-    errorText.value = error;
+  } catch {
+    errorText.value = t('views.contact.errorFetchingFields');
   } finally {
     isLoadingFormFields.value = false;
   }
@@ -145,7 +144,7 @@ const resetForm = () => {
 
   // Reset dynamic fields
   dynamicFields.value.forEach((field) => {
-    form.value[field.title] = '';
+    fieldValues.value[field.id] = '';
   });
 
   errorText.value = '';
@@ -163,16 +162,21 @@ const checkEmail = useDebounceFn(async () => {
   const emailField = formRef.value?.elements.namedItem('email') as HTMLInputElement | null;
 
   if (emailField?.checkValidity()) {
-    const { is_on_allow_list, has_account } = await checkContactEmail(emailField.value.trim());
-    userEmailInAllowList.value = is_on_allow_list;
-    emailHasAccount.value = has_account;
+    const result = await checkContactEmail(emailField.value.trim()).catch(() => null);
+    if (typeof result?.is_on_allow_list !== 'boolean') return false;
+    userEmailInAllowList.value = result.is_on_allow_list;
+    emailHasAccount.value = result.has_account;
   }
+  return true;
 }, 250);
 
 const handleSubmit = async () => {
   if (isSubmitting.value) return;
 
-  await checkEmail();
+  if (await checkEmail() === false) {
+    errorText.value = t('views.contact.errorSubmittingForm');
+    return;
+  }
 
   if (!userEmailInAllowList.value) {
     return;
@@ -198,7 +202,7 @@ const handleSubmit = async () => {
 
     // Add all dynamic field values with structured data
     dynamicFields.value.forEach((field) => {
-      const fieldValue = form.value[field.title];
+      const fieldValue = fieldValues.value[field.id];
       if (fieldValue !== undefined && fieldValue !== '') {
         jsonData.fields.push({
           id: field.id,
@@ -240,8 +244,8 @@ const handleSubmit = async () => {
 
     resetForm();
     successText.value = t('views.contact.success');
-  } catch (error) {
-    errorText.value = error;
+  } catch {
+    errorText.value = t('views.contact.errorSubmittingForm');
   } finally {
     isSubmitting.value = false;
   }
@@ -306,9 +310,8 @@ onMounted(() => {
       <template v-for="field in dynamicFields" :key="field.id">
         <component
           :is="TICKET_FIELD_TYPE_TO_COMPONENT[field.type]"
-          :ref="field.id"
-          :name="field.title"
-          v-model="form[field.title]"
+          :name="`field-${field.id}`"
+          v-model="fieldValues[field.id]"
           v-bind="nativeAttrsForField(field)"
           :required="field.required"
           :options="field.custom_field_options?.map((option) => ({ label: option.name, value: option.value }))"
@@ -323,7 +326,7 @@ onMounted(() => {
     <div class="file-upload-container">
       <p>{{ t('views.contact.fileUploadLabel') }}</p>
       <div class="form-group file-dropzone" @dragover.prevent @drop.prevent="handleDrop" @click="triggerFileSelect"
-        role="button" aria-label="Upload files">
+        role="button" :aria-label="t('views.contact.uploadFiles')">
         <p v-if="form.attachments.length === 0" class="file-dropzone-initial-text">
           {{ t('views.contact.dragAndDropFilesText') }}
         </p>

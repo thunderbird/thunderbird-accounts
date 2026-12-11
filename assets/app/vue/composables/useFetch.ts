@@ -13,8 +13,14 @@ export class AuthRedirectError extends Error {
   }
 }
 
-export class AuthSessionError extends Error {
-  constructor(message = 'The authentication session has expired') {
+/** A message supplied by the localized API, suitable for display. */
+export class ApiError extends Error {}
+
+export const getApiErrorMessage = (error: unknown, fallback: string): string =>
+  error instanceof ApiError && error.message ? error.message : fallback;
+
+export class AuthSessionError extends ApiError {
+  constructor(message?: string) {
     super(message);
     this.name = 'AuthSessionError';
   }

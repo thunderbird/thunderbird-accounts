@@ -2,7 +2,6 @@ from thunderbird_accounts.mail.types import stalwart
 from thunderbird_accounts.core.utils import get_feature_flags
 from thunderbird_accounts.subscription.utils import get_visible_plan_info
 from thunderbird_accounts.authentication.exceptions import AuthenticationUnavailable
-from gettext import gettext
 import sys
 
 import sentry_sdk
@@ -12,7 +11,7 @@ from django.http import HttpRequest, HttpResponseRedirect
 from django.template.response import TemplateResponse
 from django.urls import reverse
 from django.utils.html import json_script
-from django.utils.translation import gettext_lazy as _
+from django.utils.translation import get_language, gettext, gettext_lazy as _
 from django.contrib.messages import get_messages
 
 from thunderbird_accounts.mail.clients import MailClient
@@ -48,6 +47,9 @@ def handle_500(request: HttpRequest, template_name=None):
         'errors/tbpro_500.html',
         {
             'error_title': error_title,
+            'page_load_data_script': json_script(
+                {'isErrorPage': True, 'errorTitle': error_title, 'language': get_language()}, 'pageLoadData'
+            ),
         },
         status=500,
     )

@@ -47,6 +47,14 @@ class AccountLanguageTestCase(APITestCase):
         self.assertEqual(response.headers['Content-Language'], 'ja')
         self.assertEqual(response.wsgi_request.account_language, 'ja')
 
+    def test_missing_keycloak_preference_follows_the_browser(self):
+        self.login()
+        for browser, expected in [('fr-FR', 'fr'), ('ja-JP', 'ja'), ('nl-NL', 'en')]:
+            with self.subTest(browser=browser):
+                response = self.client.get(self.url, headers={'Accept-Language': browser})
+                self.assertEqual(response.headers['Content-Language'], expected)
+                self.assertIsNone(getattr(response.wsgi_request, 'account_language', None))
+
     @override_settings(
         OIDC_RP_CLIENT_ID='accounts', OIDC_OP_AUTHORIZATION_ENDPOINT='https://keycloak.example.org/authorize'
     )
@@ -155,6 +163,20 @@ class SignUpTestcase(APITestCase):
 
         self.assertEqual(response.status_code, 200, msg=assert_fail_msg)
         self.assertEqual(response.json(), {'success': True}, msg=assert_fail_msg)
+
+    @override_settings(LANGUAGES=[('en', 'English'), ('fr', 'Français')])
+    def test_verification_email_uses_the_request_language(self, mock_import_user):
+        mock_import_user.return_value = str(uuid.uuid4())
+        response = self.client.post(
+            '/api/v1/auth/sign-up/',
+            self.make_sign_up_data(lang='en', locale='de'),
+            headers={'Accept-Language': 'fr-CA,fr;q=0.9,en;q=0.8'},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(mock_import_user.call_args.kwargs['email_language'], 'fr')
+        self.assertFalse(mock_import_user.call_args.kwargs['verified_email'])
+        self.assertNotIn('locale', mock_import_user.call_args.kwargs)
 
     def test_success_stores_display_name(self, mock_import_user: MagicMock):
         """The name entered during sign-up is stored on the local user and forwarded to Keycloak."""
@@ -345,8 +367,7 @@ class SignUpTestcase(APITestCase):
         resp_data = response.json()
         self.assertEqual(resp_data.get('type'), 'password-is-empty', msg=assert_fail_msg)
 
-    def test_import_errors_propagate(self, mock_import_user: MagicMock):
-        """Test to make sure keycloak import user errors propagate to the frontend via messages"""
+    def test_import_errors_return_the_code_without_the_keycloak_description(self, mock_import_user: MagicMock):
         mock_test_error = 'This is a test error.'
         mock_test_type = 'TEST'
         mock_import_user.side_effect = ImportUserError(
@@ -363,7 +384,20 @@ class SignUpTestcase(APITestCase):
 
         resp_data = response.json()
         self.assertEqual(resp_data.get('type'), mock_test_type, msg=assert_fail_msg)
-        self.assertEqual(resp_data.get('error'), mock_test_error, msg=assert_fail_msg)
+        self.assertEqual(resp_data.get('error'), 'There was an unknown error, please try again later.')
+
+    def test_password_policy_error_keeps_the_code_for_the_password_step(self, mock_import_user):
+        mock_import_user.side_effect = ImportUserError(
+            'Password rejected',
+            error_code='invalidPasswordMinLengthMessage',
+            error_desc='Invalid password: minimum length 12.',
+            status_code=400,
+        )
+        response = self.client.post('/api/v1/auth/sign-up/', self.make_sign_up_data())
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()['type'], 'invalidPasswordMinLengthMessage')
+        self.assertNotIn('Invalid password', response.json()['error'])
 
     def test_import_already_exists_error_does_not_capture_sentry(self, mock_import_user: MagicMock):
         mock_import_user.side_effect = ImportUserError(
@@ -639,6 +673,14 @@ class ActiveSessionsTestcase(APITestCase):
         session = self.client.session
         session['oidc_access_token'] = 'test-user-access-token'
         session.save()
+
+    @patch('thunderbird_accounts.authentication.api._', return_value='Translated session error')
+    def test_missing_session_id_returns_translated_validation_error(self, translate):
+        response = self.client.post(reverse('api_sign_out_session'), data={}, format='json')
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), ['Translated session error'])
+        translate.assert_called_once_with('session_id is required')
 
     @patch('thunderbird_accounts.authentication.api.KeycloakAccountClient')
     @patch('thunderbird_accounts.authentication.api.enrich_sessions_with_geoip')

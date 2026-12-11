@@ -5,14 +5,6 @@ import CardContainer from '@/components/CardContainer.vue';
 import NeedSupportCard from '@/components/NeedSupportCard.vue';
 import ThunderbirdApps from '@/components/ThunderbirdApps.vue';
 
-/* TODO: Not in i18n yet as these are TBD */
-const supportLinks = [
-  { label: 'Need help with your account?', link: '#' },
-  { label: 'Trouble receiving or sending emails?', link: '#' },
-  { label: 'Change your email address', link: '#' },
-  { label: 'Export your data', link: '#' },
-];
-
 const { t } = useI18n();
 </script>
 
@@ -71,7 +63,9 @@ const { t } = useI18n();
 
     <div class="privacy-and-data-right-column">
       <thunderbird-apps />
-      <need-support-card :support-links="supportLinks" />
+      <need-support-card :support-links="[
+        { label: t('views.privacyAndData.supportLinks.accountHelp'), link: '/contact' },
+      ]" />
     </div>
   </div>
 </template>

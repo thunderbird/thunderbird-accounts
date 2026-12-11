@@ -1,6 +1,7 @@
 import logging
 
 from django.conf import settings
+from django.utils.translation import gettext as _
 from rest_framework.response import Response
 from rest_framework.views import exception_handler
 
@@ -18,7 +19,7 @@ def drf_exception_handler(exc: Exception, context: dict) -> Response | None:
         'Unhandled API exception',
         exc_info=(type(exc), exc, exc.__traceback__),
     )
-    detail = str(exc) if settings.DEBUG else 'Internal server error'
+    detail = str(exc) if settings.DEBUG else _('Internal server error')
     return Response({'detail': detail}, status=500)
 
 

@@ -14,6 +14,7 @@ from urllib.parse import urljoin
 from django.conf import settings
 from django.db.models import Q
 from django.urls import reverse
+from django.utils.translation import gettext as _
 from thunderbird_accounts.authentication.rest_authentication import ActiveUserOIDCAuthentication
 from rest_framework.decorators import api_view, authentication_classes, permission_classes, throttle_classes
 from rest_framework.permissions import IsAuthenticated
@@ -35,11 +36,11 @@ def get_customer_support_data(email: str | None, viewer: User | None = None) -> 
     normalized_email = (email or '').strip().lower()
 
     if not normalized_email or viewer is None or not viewer.is_active or not viewer.is_staff:
-        return {'error': 'Customer is not available.'}
+        return {'error': _('Customer is not available.')}
 
     match = _find_customer_match(normalized_email)
     if match['ambiguous']:
-        return {'error': 'This email matches multiple users'}
+        return {'error': _('This email matches multiple users')}
 
     user = match['user']
     allow_list_entry = match['allow_list_entry']
@@ -346,7 +347,7 @@ class SupportCustomerThrottle(UserRateThrottle):
 def support_customer_api(request: Request):
     """Authenticated API endpoint for support customer lookups."""
     if not request.user.is_active or not request.user.is_staff:
-        return Response({'detail': 'You do not have permission to view support customer data.'}, status=403)
+        return Response({'detail': _('You do not have permission to view support customer data.')}, status=403)
 
     return Response(
         get_customer_support_data(

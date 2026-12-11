@@ -1,9 +1,11 @@
 import json
 from unittest.mock import Mock, patch
 
+from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client as RequestClient, TestCase, override_settings
 from django.urls import reverse
+from django.utils.translation import get_language
 
 from thunderbird_accounts.authentication.models import User
 from thunderbird_accounts.subscription.models import Subscription
@@ -13,6 +15,7 @@ from thunderbird_accounts.support.views import get_plan_status_for_zendesk
 class ZendeskContactFieldsTestCase(TestCase):
     def setUp(self):
         self.client = RequestClient()
+        self.addCleanup(cache.clear)
 
     @patch('thunderbird_accounts.support.views.ZendeskClient')
     def test_contact_fields_success_filters_and_transforms(self, mock_client_cls):
@@ -115,6 +118,44 @@ class ZendeskContactFieldsTestCase(TestCase):
         response = self.client.post(url, data={})
         self.assertEqual(response.status_code, 405)
 
+    @override_settings(LANGUAGES=[('en', 'English'), ('fr', 'Français')])
+    @patch('thunderbird_accounts.support.zendesk._', side_effect=lambda message: f'{get_language()} {message}')
+    @patch('thunderbird_accounts.support.views.ZendeskClient')
+    def test_translates_known_ticket_text_and_preserves_option_values(self, client_class, translate):
+        title = 'How urgent is this for you?'
+        description = 'This helps us understand how quickly you need a response. We’ll always do our best to help.'
+        label = 'It’s not urgent – I just have a question or suggestion.'
+        field = {
+            'id': 1,
+            'type': 'tagger',
+            'active': True,
+            'visible_in_portal': True,
+            'editable_in_portal': True,
+            'title_in_portal': title,
+            'description': description,
+            'custom_field_options': [
+                {'id': 2, 'name': label, 'value': 'fields_user_urgency_low'},
+                {'id': 3, 'name': 'New option', 'value': 'new_option'},
+            ],
+        }
+        client_class.return_value.get_ticket_fields.return_value = {
+            'success': True,
+            'data': {'ticket_form': {'id': 123}, 'ticket_fields': [field]},
+        }
+
+        for lang in ('fr', 'en', 'fr'):
+            with self.subTest(lang=lang):
+                response = self.client.get(reverse('contact_fields'), headers={'Accept-Language': lang})
+                result = response.json()['ticket_fields'][0]
+                self.assertEqual(result['title'], f'{lang} {title}')
+                self.assertEqual(result['description'], f'{lang} {description}')
+                self.assertEqual(
+                    result['custom_field_options'][0],
+                    {'id': 2, 'name': f'{lang} {label}', 'value': 'fields_user_urgency_low'},
+                )
+                self.assertEqual(result['custom_field_options'][1], field['custom_field_options'][1])
+        self.assertEqual(client_class.return_value.get_ticket_fields.call_count, 2)
+
 
 class ZendeskContactSubmitTestCase(TestCase):
     def setUp(self):
@@ -204,9 +245,40 @@ class ZendeskContactSubmitTestCase(TestCase):
         self.assertEqual(response.status_code, 400)
         body = json.loads(response.content.decode())
         self.assertFalse(body['success'])
-        self.assertIn('Subject is required', body['error'])
+        self.assertEqual(body['error'], 'Subject is required')
         # Ensure no calls were made to the client
         mock_client_cls.assert_not_called()
+
+    @patch('thunderbird_accounts.support.views._')
+    def test_translates_validation_messages_before_substituting_the_field_title(self, translate):
+        translate.side_effect = {
+            '{field_title} is required': 'Required field: {field_title}',
+            'Email is required': 'Missing email',
+            'Subject is required': 'Missing subject',
+            'Description is required': 'Missing description',
+        }.__getitem__
+        payload = {'fields': [{'title': 'Category', 'type': 'tagger', 'value': '  ', 'required': True}]}
+        response = self.client.post(reverse('contact_submit'), data={'data': json.dumps(payload)})
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            response.json()['error'], 'Required field: Category, Missing email, Missing subject, Missing description'
+        )
+
+    @patch('thunderbird_accounts.support.zendesk._', return_value='Translated upload failure')
+    @patch('thunderbird_accounts.support.zendesk.requests.post', return_value=Mock(status_code=500, text='upstream'))
+    def test_upload_error_translates_the_reason_without_exposing_upstream_details(self, post, translate):
+        fields = [{'type': 'subject', 'value': 'Hello'}, {'type': 'description', 'value': 'Body'}]
+        payload = {'email': 'user@example.org', 'fields': fields}
+        response = self.client.post(
+            reverse('contact_submit'),
+            data={'data': json.dumps(payload), 'attachments': SimpleUploadedFile('file.txt', b'example')},
+        )
+
+        self.assertEqual(response.status_code, 500)
+        self.assertIn('Translated upload failure', response.json()['error'])
+        self.assertNotIn('upstream', response.json()['error'])
+        translate.assert_called_once_with('Zendesk upload failed')
 
     @patch('thunderbird_accounts.support.views.ZendeskClient')
     def test_contact_submit_rejects_missing_required_zendesk_fields_before_upload(self, mock_client_cls):

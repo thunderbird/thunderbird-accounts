@@ -8,7 +8,7 @@ import { useI18n } from 'vue-i18n';
 import SignUpLayout from '../../components/SignUpLayout.vue';
 import { useSignUpFlowStore } from '../../stores/signUpFlowStore';
 import { formatLocalizedMonthlyPrice } from '@/views/DashboardView/formatters';
-const DEFAULT_MONTHLY_PRICE = '$6';
+const DEFAULT_MONTHLY_PRICE = formatLocalizedMonthlyPrice(600, 'USD', 'month');
 
 const { t } = useI18n();
 
@@ -58,10 +58,8 @@ const loadPlanPrice = async () => {
         lineItem.price.billingCycle?.interval
       );
     }
-  } catch (error) {
-    priceError.value = t('views.mail.views.signUp.stepConfirmPlan.paddleError', {
-      error: error instanceof Error ? error.message : String(error),
-    });
+  } catch {
+    priceError.value = t('views.mail.views.signUp.stepConfirmPlan.paddleError');
   } finally {
     priceLoading.value = false;
   }

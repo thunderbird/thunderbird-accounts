@@ -106,6 +106,7 @@ class KeycloakClient:
         data: Optional[dict | list | str] = None,
         params: Optional[dict] = None,
         content_type: str = 'application/json',
+        accept_language: str | None = None,
     ) -> requests.Response:
         """Handles authenticated requests to the keycloak api
         Endpoint should not have a leading slash to prevent urljoin from trimming the admin API base URL.
@@ -121,17 +122,20 @@ class KeycloakClient:
         url = urljoin(settings.KEYCLOAK_API_ENDPOINT, endpoint)
 
         def send():
+            headers = {
+                'Accept': 'application/json',
+                'Content-Type': content_type,
+                'Authorization': f'Bearer {self.access_token}',
+            }
+            if accept_language:
+                headers['Accept-Language'] = accept_language
             return requests.request(
                 method=method.value,
                 url=url,
                 params=params,
                 json=json_data,
                 data=data,
-                headers={
-                    'Accept': 'application/json',
-                    'Content-Type': content_type,
-                    'Authorization': f'Bearer {self.access_token}',
-                },
+                headers=headers,
             )
 
         response = send()
@@ -433,8 +437,9 @@ class KeycloakClient:
         password: Optional[str] = None,
         send_action_email: Optional[KeycloakRequiredAction] = None,
         verified_email: bool = True,
+        email_language: str | None = None,
     ) -> str:
-        """Creates a user and sends them a reset password email.
+        """Creates a user and optionally sends a verification or password reset email.
 
         :raises ValueError: If the username is not an email.
         :raises InvalidDomainError: If the username contains an email address that isn't part of the allowed domains.
@@ -478,18 +483,28 @@ class KeycloakClient:
 
         if send_action_email:
             action = send_action_email.value
+            params = {
+                # Keycloak requires the lifespan in whole seconds.
+                'lifespan': int(datetime.timedelta(days=3).total_seconds()),
+                'client_id': settings.OIDC_RP_CLIENT_ID,
+                'redirect_uri': get_absolute_url(reverse('login')),
+            }
             try:
-                self.request(
-                    f'users/{pkid}/execute-actions-email',
-                    RequestMethods.PUT,
-                    data=json.dumps([action]),
-                    params={
-                        # Keycloak api docs don't specify a type, but will 404 is a float is given
-                        'lifespan': int(datetime.timedelta(days=3).total_seconds()),
-                        'client_id': settings.OIDC_RP_CLIENT_ID,
-                        'redirect_uri': get_absolute_url(reverse('login')),
-                    },
-                )
+                # Keycloak ignores Accept-Language on execute-actions-email.
+                if send_action_email == KeycloakRequiredAction.VERIFY_EMAIL:
+                    self.request(
+                        f'users/{pkid}/send-verify-email',
+                        RequestMethods.PUT,
+                        params=params,
+                        accept_language=email_language,
+                    )
+                else:
+                    self.request(
+                        f'users/{pkid}/execute-actions-email',
+                        RequestMethods.PUT,
+                        data=json.dumps([action]),
+                        params=params,
+                    )
             except RequestException as exc:
                 sentry_sdk.capture_exception(exc)
                 raise SendExecuteActionsEmailError(

@@ -1,5 +1,6 @@
 """Django REST Framework authentication classes."""
 
+from django.utils.translation import gettext as _
 from mozilla_django_oidc.contrib.drf import OIDCAuthentication
 from rest_framework import exceptions
 
@@ -13,5 +14,5 @@ class ActiveUserOIDCAuthentication(OIDCAuthentication):
     def authenticate(self, request):
         result = super().authenticate(request)
         if result is not None and not result[0].is_active:
-            raise exceptions.AuthenticationFailed('User is inactive')
+            raise exceptions.AuthenticationFailed(_('User is inactive'))
         return result

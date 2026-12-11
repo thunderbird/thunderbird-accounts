@@ -1,15 +1,17 @@
+{% load i18n %}
+{% get_current_language as LANGUAGE_CODE %}
 <!doctype html>
-<html lang="en">
+<html lang="{{ LANGUAGE_CODE }}">
   <head>
     <meta charset="utf-8">
     <noscript>
       <meta http-equiv="refresh" content="0; url={{ redirect_url }}">
     </noscript>
-    <title>Logging you in</title>
+    <title>{% translate "Logging you in" %}</title>
   </head>
   <body>
     <noscript>
-      <p><a href="{{ redirect_url }}">Continue to complete your login</a>.</p>
+      <p><a href="{{ redirect_url }}">{% translate "Continue to complete your login" %}</a></p>
     </noscript>
     {{ redirect_url|json_script:"oidc-callback-redirect-url" }}
     <script>

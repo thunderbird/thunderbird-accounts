@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { getApiErrorMessage } from '@/composables/useFetch';
 import { PrimaryButton, NoticeBar, NoticeBarTypes } from '@thunderbirdops/services-ui';
 import CardContainer from '@/components/CardContainer.vue';
 import type { SubscriptionData } from '../types';
@@ -20,17 +21,13 @@ const getSubscriptionInfo = async () => {
     const data = await getSubscriptionPlanInfo();
 
     if (!data.success) {
-      throw new Error(data.error || t('views.dashboard.yourCurrentSubscription.loadingError'));
+      errorText.value = data.error || t('views.dashboard.yourCurrentSubscription.loadingError');
+      return;
     }
 
     subscription.value = formatSubscriptionData(data.subscription, n, t, d);
   } catch (error) {
-    // Only show good error messages
-    if (error instanceof Error && error?.message !== 'Internal Server Error') {
-      errorText.value = error.message;
-    } else {
-      errorText.value = t('views.dashboard.yourCurrentSubscription.loadingError')
-    }
+    errorText.value = getApiErrorMessage(error, t('views.dashboard.yourCurrentSubscription.loadingError'));
   } finally {
     isLoading.value = false;
   }

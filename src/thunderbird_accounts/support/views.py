@@ -5,13 +5,13 @@ import sentry_sdk
 from django.conf import settings
 from django.core.validators import EMPTY_VALUES
 from django.http import HttpRequest, JsonResponse
-from django.utils.translation import gettext_lazy as _
+from django.utils.translation import gettext as _
 from django.views.decorators.cache import cache_page
 from django.views.decorators.http import require_http_methods
 
 from thunderbird_accounts.authentication.models import User
 from thunderbird_accounts.subscription.models import Subscription
-from thunderbird_accounts.support.zendesk import ZendeskClient
+from thunderbird_accounts.support.zendesk import ZendeskClient, translate_ticket_text
 
 # Add browser and OS information to hidden custom fields
 from thunderbird_accounts.core.utils import parse_user_agent_info
@@ -54,8 +54,8 @@ def contact_fields(request: HttpRequest):
         if field.get('active') and field.get('visible_in_portal') and field.get('editable_in_portal'):
             field_data = {
                 'id': field.get('id'),
-                'title': field.get('title_in_portal') or field.get('title', ''),
-                'description': field.get('description', ''),
+                'title': translate_ticket_text(field.get('title_in_portal') or field.get('title', '')),
+                'description': translate_ticket_text(field.get('description', '')),
                 'required': field.get('required_in_portal') or field.get('required', False),
                 'type': field.get('type', ''),
             }
@@ -63,7 +63,11 @@ def contact_fields(request: HttpRequest):
             if 'custom_field_options' in field:
                 # Extract the id, name, and custom_field_options with id, name and value
                 field_data['custom_field_options'] = [
-                    {'id': option.get('id'), 'name': option.get('name', ''), 'value': option.get('value', '')}
+                    {
+                        'id': option.get('id'),
+                        'name': translate_ticket_text(option.get('name', '')),
+                        'value': option.get('value', ''),
+                    }
                     for option in field['custom_field_options']
                 ]
 
@@ -111,9 +115,8 @@ def contact_submit(request: HttpRequest):
         field_title = field.get('title')
         field_required = field.get('required', False)
 
-        # Check if required field is empty
-        if field_required and (not field_value or field_value.strip() == ''):
-            validation_errors.append(f'{field_title} is required')
+        if isinstance(field_value, str) and not field_value.strip():
+            field_value = ''
 
         if field_type == 'subject':
             subject = field_value
@@ -121,19 +124,26 @@ def contact_submit(request: HttpRequest):
             description = field_value
         else:
             # This is a custom field
+            if field_required and not field_value:
+                if isinstance(field_title, str) and field_title:
+                    validation_errors.append(
+                        _('{field_title} is required').format(field_title=translate_ticket_text(field_title))
+                    )
+                else:
+                    validation_errors.append(_('This field is required.'))
             custom_fields.append({'id': field_id, 'value': field_value})
 
     uploaded_files = request.FILES.getlist('attachments')
 
     # TODO: Refactor this view to use Django's Forms API instead of direct EMPTY_VALUES access.
     if email in EMPTY_VALUES:
-        validation_errors.append('Email is required')
+        validation_errors.append(_('Email is required'))
 
     if subject in EMPTY_VALUES:
-        validation_errors.append('Subject is required')
+        validation_errors.append(_('Subject is required'))
 
     if description in EMPTY_VALUES:
-        validation_errors.append('Description is required')
+        validation_errors.append(_('Description is required'))
 
     # Check for validation errors
     if validation_errors:

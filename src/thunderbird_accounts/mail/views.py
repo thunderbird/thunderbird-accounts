@@ -401,7 +401,10 @@ def create_custom_domain(request: AuthenticatedHttpRequest):
     except Exception as e:
         logging.error(f'Error creating custom domain: {e}')
         return JsonResponse(
-            {'success': False, 'error': 'An error occurred while creating the custom domain. Please try again later.'},
+            {
+                'success': False,
+                'error': _('An error occurred while creating the custom domain. Please try again later.'),
+            },
             status=500,
         )
 
@@ -434,7 +437,7 @@ def get_dns_records(request: HttpRequest):
     except Exception as e:
         logging.error(f'Error getting DNS records: {e}')
         return JsonResponse(
-            {'success': False, 'error': 'An error occurred while getting the DNS records. Please try again later.'},
+            {'success': False, 'error': _('An error occurred while getting the DNS records. Please try again later.')},
             status=500,
         )
 
@@ -465,7 +468,7 @@ def _domain_verification_error(domain, exc) -> JsonResponse:
     domain.save()
     logging.error(f'Error verifying domain: {exc}')
     return JsonResponse(
-        {'success': False, 'error': 'An error occurred while verifying the domain. Please try again later.'},
+        {'success': False, 'error': _('An error occurred while verifying the domain. Please try again later.')},
         status=500,
     )
 
@@ -599,7 +602,10 @@ def remove_custom_domain(request: AuthenticatedHttpRequest):
         logging.error(f'Error removing custom domain: {e}')
         _capture_domain_exception(e, domain, phase=cleanup_phase)
         return JsonResponse(
-            {'success': False, 'error': 'An error occurred while removing the custom domain. Please try again later.'},
+            {
+                'success': False,
+                'error': _('An error occurred while removing the custom domain. Please try again later.'),
+            },
             status=500,
         )
 
