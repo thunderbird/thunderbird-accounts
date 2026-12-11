@@ -146,6 +146,69 @@ class PaddleCheckoutIsDoneTestCase(TestCase):
 
             instance.notifications.list.assert_not_called()
 
+    def give_plan(self, status):
+        self.user.plan = Plan.objects.create(name='Test Plan')
+        self.user.save()
+        Subscription.objects.create(user=self.user, status=status)
+
+    @override_settings(IS_DEV=False)
+    def test_active_plan_without_transaction_row_is_paid(self):
+        self.set_paddle_transaction_id()
+        self.give_plan(Subscription.StatusValues.ACTIVE)
+
+        response = self.client.post(self.url, follow=False)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json().get('status'), Transaction.StatusValues.PAID.value)
+
+    @override_settings(IS_DEV=False)
+    def test_active_plan_without_session_transaction_id_is_paid(self):
+        self.give_plan(Subscription.StatusValues.ACTIVE)
+
+        response = self.client.post(self.url, follow=False)
+
+        self.assertEqual(response.json().get('status'), Transaction.StatusValues.PAID.value)
+
+    @override_settings(IS_DEV=False)
+    def test_past_due_plan_is_paid(self):
+        self.set_paddle_transaction_id()
+        self.give_plan(Subscription.StatusValues.PAST_DUE)
+
+        response = self.client.post(self.url, follow=False)
+
+        self.assertEqual(response.json().get('status'), Transaction.StatusValues.PAID.value)
+
+    @override_settings(IS_DEV=False)
+    def test_plan_without_entitled_subscription_is_not_paid(self):
+        self.set_paddle_transaction_id()
+        self.give_plan(Subscription.StatusValues.CANCELED)
+
+        response = self.client.post(self.url, follow=False)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json().get('status'), Transaction.StatusValues.DRAFT.value)
+
+    @override_settings(IS_DEV=False)
+    def test_entitled_subscription_without_plan_is_not_paid(self):
+        self.set_paddle_transaction_id()
+        Subscription.objects.create(user=self.user, status=Subscription.StatusValues.ACTIVE)
+
+        response = self.client.post(self.url, follow=False)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json().get('status'), Transaction.StatusValues.DRAFT.value)
+
+    @override_settings(IS_DEV=False)
+    def test_paid_transaction_does_not_change_user_state(self):
+        self.set_paddle_transaction_id()
+        Transaction.objects.create(paddle_id=self.txid, status=Transaction.StatusValues.PAID.value)
+
+        response = self.client.post(self.url, follow=False)
+
+        self.assertEqual(response.json().get('status'), Transaction.StatusValues.PAID.value)
+        self.user.refresh_from_db()
+        self.assertFalse(self.user.is_awaiting_payment_verification)
+
 
 class PaddleInformationTestCase(TestCase):
     def setUp(self):

@@ -4,7 +4,6 @@ import logging
 import sentry_sdk
 import waffle
 
-from django.db import transaction as dj_transaction
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -35,6 +34,7 @@ from thunderbird_accounts.subscription.send_client import (
 )
 from thunderbird_accounts.subscription.decorators import active_subscription_required, inject_paddle
 from thunderbird_accounts.subscription.models import Plan, Price, Subscription, Transaction
+from thunderbird_accounts.subscription.payment_verification import mark_awaiting_payment_verification
 from thunderbird_accounts.core.exceptions import UnexpectedBehaviour
 
 # We only need this here right now
@@ -101,11 +101,11 @@ def set_paddle_transaction_id(request: Request):
 @login_required
 @require_http_methods(['POST'])
 def is_paddle_transaction_done(request: Request):
-    """Checks if the Paddle transaction has finished and returns True or False.
-    Also cleans up transaction id once the transaction is completed."""
+    """Returns the status of the session's Paddle transaction, or paid once the user is awaiting verification or
+    activated."""
     transaction_id = request.session.get(SESSION_PADDLE_TRANSACTION_ID, default=None)
     user = request.user
-    if user.is_awaiting_payment_verification:
+    if user.is_awaiting_payment_verification or (user.plan_id and user.has_active_subscription):
         return JsonResponse({'status': Transaction.StatusValues.PAID.value})
 
     if not transaction_id:
@@ -153,12 +153,7 @@ def paddle_transaction_complete(request: HttpRequest, paddle: Client):
         # Only set enable payment verification mode if they don't have an
         # active subscription (no plan, no active subscription)
         # As the webhook could technically come in before or during this successUrl redirect...
-        with dj_transaction.atomic():
-            # If it's already locked we skip this update
-            locked_user = User.objects.select_for_update(skip_locked=True).get(pk=user.uuid)
-            if locked_user and not locked_user.plan and not locked_user.has_active_subscription:
-                locked_user.is_awaiting_payment_verification = True
-                locked_user.save()
+        mark_awaiting_payment_verification(user)
 
         if settings.IS_DEV:
             tasks.dev_only_paddle_fake_webhook.delay(transaction_id=transaction_id, user_uuid=user.uuid.hex)
