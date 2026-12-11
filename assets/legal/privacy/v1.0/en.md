@@ -1,12 +1,12 @@
-# MZLA Privacy Statement
+# Thunderbird Privacy Statement
 
 Effective date: February 10, 2026
 
-Welcome to the MZLA Privacy Statement, which applies to all MZLA websites and online services, including Thunderbird Pro Services. This is where we describe how we handle your “Personal Data,” which is information that is directly linked or can be linked to you. It applies to the Personal Data that MZLA Technologies Corporation and its affiliates (Mozilla Foundation and Mozilla Corporation) process as the “Data Controller” when you use our online services, interact with MZLA’s websites, or participate in events or activities such as user surveys and focus groups (collectively, the “Services”).
+Welcome to the Thunderbird Privacy Statement, which applies to all Thunderbird websites and online services, including Thundermail Services. This is where we describe how we handle your “Personal Data,” which is information that is directly linked or can be linked to you. It applies to the Personal Data that Thunderbird Technologies Corporation (“Thunderbird”) and its affiliates (Mozilla Foundation and Mozilla Corporation) process as the “Data Controller” when you use our online services, interact with Thunderbird’s websites, or participate in events or activities such as user surveys and focus groups (collectively, the “Services”).
 
 ## Personal Data We Collect
 
-Depending on how you use the Services, we may collect Personal Data from you directly, automatically from your device, and/or from third parties. The Personal Data MZLA processes when you use the Services depends on variables like how you interact with our Services (such as through web interfaces, desktop or mobile applications), the Services you use (such as Thundermail, Send, or Appointment), and the features of each Service that you use. Below, we describe the categories of information we may collect through these channels depending upon how you use them:
+Depending on how you use the Services, we may collect Personal Data from you directly, automatically from your device, and/or from third parties. The Personal Data Thunderbird processes when you use the Services depends on variables like how you interact with our Services (such as through web interfaces, desktop or mobile applications), the Services you use (such as Thundermail, Send, or Appointment), and the features of each Service that you use. Below, we describe the categories of information we may collect through these channels depending upon how you use them:
 
 ### From You
 
@@ -14,7 +14,7 @@ Depending on how you use the Services, we may collect Personal Data from you dir
 * **User Content and Files:** When you use our Services, we collect Personal Data included as part of the information you provide such as email messages, files, calendar and address book entries, inputs, text, documents, images, or feedback.  
 * **Demographic Information:** In some cases, such as when you choose to participate in surveys or focus groups, you may optionally provide us with ethnicity, gender, or similar demographic details.  
 * **Feedback Data:** This consists of information you submit through surveys, reviews, or interactive features.  
-* **Payment Information:** For paid subscriptions and financial contributions, we collect details like name, billing address, and transaction specifics. Payments are processed by a third-party processor and MZLA does not collect or store your payment card or account details.  
+* **Payment Information:** For paid subscriptions and financial contributions, we collect details like name, billing address, and transaction specifics. Payments are processed by a third-party processor and Thunderbird does not collect or store your payment card or account details.  
 * **Profile Information:** We collect information to enable you to create a user profile for your Thunderbird account, which may include a photo, additional email addresses, job title, or biography.  
 * **Sales and Marketing Data:** This includes information provided voluntarily by you for promotional communications, such as name, email address, and company name.  
 * **Support Data:** When you seek customer support, we collect details like code, text, or multimedia files.
@@ -37,9 +37,9 @@ Depending on how you use the Services, we may collect Personal Data from you dir
 
 ## Processing Purposes: How We Use Your Personal Data
 
-The Personal Data we process depends on your interaction and access methods with our Services, including the interfaces (web, desktop, mobile apps), services used (e.g. Thundermail, Send, and Appointment), and the features of each service that you choose to use. This section details all the potential ways MZLA may process your Personal Data. 
+The Personal Data we process depends on your interaction and access methods with our Services, including the interfaces (web, desktop, mobile apps), services used (e.g. Thundermail, Send, and Appointment), and the features of each service that you choose to use. This section details all the potential ways Thunderbird may process your Personal Data. 
 
-When carrying out these activities, MZLA practices data minimization and uses the minimum amount of Personal Information required.
+When carrying out these activities, Thunderbird practices data minimization and uses the minimum amount of Personal Information required.
 
 * **Business Operations:** We use Personal Data for activities like billing and accounting. This includes creating aggregated statistical data for internal reporting, financial reporting, revenue planning, capacity planning, and forecast modeling (including product strategy).  
 * **Thunderbird Account Communication:** We use Personal Data to send confirmations, invoices, technical notices, updates, security alerts, and administrative messages.  
@@ -50,38 +50,38 @@ When carrying out these activities, MZLA practices data minimization and uses th
 * **Service Provision:** We use Personal Data to deliver and update our Services as configured and used by You.  
 * **Troubleshooting:** We use Personal Data to identify and resolve technical issues.  
 * **Ongoing Service Development and Performance:** Personal Data helps us continually develop the Services and meet user needs for reliability, quality, and accessibility. Examples include analyzing deliverability issues based on users’ general geographic region, and using real user data to test new features internally.  
-* **Complying with and Resolving Legal Obligations:** including responding to Data Subject Requests for Personal Data processed by MZLA as Controller (for example website data), tax requirements, agreements, and disputes.  
+* **Complying with and Resolving Legal Obligations:** including responding to Data Subject Requests for Personal Data processed by Thunderbird as Controller (for example website data), tax requirements, agreements, and disputes.  
 * **Delivering User Support:** We use Personal Data to deliver technical support to users and to enhance delivery, efficacy, quality, and security of our product(s) based on issues identified when providing user support.
 
 ## Sharing of Personal Data
 
 We may share Personal Data with the following recipients:
 
-* **Abuse and Fraud Prevention Entities:** We may disclose Personal Data based on a good faith belief it is needed to prevent fraud, abuse, or attacks on our Services, or to protect the safety of MZLA and our users.  
-* **Affiliates:** Personal Data may be shared with MZLA affiliates, including Mozilla Foundation and Mozilla Corporation, to facilitate customer service, marketing, order fulfillment, billing, technical support, and legal and compliance obligations. Our affiliates may only use the Personal Data in a manner consistent with this Privacy Statement.  
+* **Abuse and Fraud Prevention Entities:** We may disclose Personal Data based on a good faith belief it is needed to prevent fraud, abuse, or attacks on our Services, or to protect the safety of Thunderbird and our users.  
+* **Affiliates:** Personal Data may be shared with Thunderbird affiliates, including Mozilla Foundation and Mozilla Corporation, to facilitate customer service, marketing, order fulfillment, billing, technical support, and legal and compliance obligations. Our affiliates may only use the Personal Data in a manner consistent with this Privacy Statement.  
 * **Competent Authorities:** We may disclose Personal Data to authorized law enforcement, regulators, courts, or other public authorities in response to lawful requests or to protect our rights and safety.   
 * **Subprocessors and Service Providers:** We may use vendors to provide services on our behalf, including hosting, marketing, social, analytics, support ticketing, credit card processing, or security services. They are bound by contractual obligations to ensure the security, privacy, and confidentiality of your information. Please visit this page to see our list of Subprocessors.  
 * **Other Third-party Applications:** Upon your instruction, we may share Personal Data with third-party service providers (such as Zoom, Google) when you integrate their services with ours. You are responsible for the data you instruct us to share with these applications.  
 * **Other Users and the Public:** Depending on your Thunderbird account settings, we may share Personal Data with other users of the Services and the public (such as when you make a Send file or Appointment calendar publicly accessible). You control what information is made public. To adjust your settings, visit your profile settings and dashboard. Please be aware that any information you share in a collaborative context may become publicly accessible.
 
-## Private information: MZLA Access
+## Private information: Thunderbird Access
 
-You control the access to any private information associated with your Thunderbird account, such as emails. MZLA personnel does not access private information without your consent except as provided in this Privacy Statement and for:
+You control the access to any private information associated with your Thunderbird account, such as emails. Thunderbird personnel does not access private information without your consent except as provided in this Privacy Statement and for:
 
 * security purposes  
 * automated scanning or manual review for known vulnerabilities, active malware, or other content known to violate our Terms of Service  
-* to assist the account owner with a support matter, including when the account owner specifically consents to allow MZLA support staff to log into their account;  
+* to assist the account owner with a support matter, including when the account owner specifically consents to allow Thunderbird support staff to log into their account;  
 * to maintain the integrity of the Services, or  
 * to comply with our legal obligations if we have reason to believe the contents are in violation of the law.
 
-Files shared using Send are end-to-end encrypted with keys accessible only to the account owner. MZLA cannot access the contents of a Send file unless you (or someone with whom you have shared the file) provides the key to us. 
+Files shared using Send are end-to-end encrypted with keys accessible only to the account owner. Thunderbird cannot access the contents of a Send file unless you (or someone with whom you have shared the file) provides the key to us. 
 
 ## Lawful Bases for Processing Personal Data (Applicable to EEA and UK End Users)
 
-MZLA processes Personal Data in compliance with the GDPR, ensuring a lawful basis for each processing activity. The basis varies depending on the data type and the context, including how you access the services. Our processing activities typically fall under these lawful bases:
+Thunderbird processes Personal Data in compliance with the GDPR, ensuring a lawful basis for each processing activity. The basis varies depending on the data type and the context, including how you access the services. Our processing activities typically fall under these lawful bases:
 
-* **Contractual Necessity:** Processing is required to fulfill our contractual duties to you, in accordance with the MZLA Terms of Service.  
-* **Legal Obligation:** We process data when it's necessary to comply with applicable laws or to protect the rights, safety, and property of MZLA, our affiliates, users, or third parties.  
+* **Contractual Necessity:** Processing is required to fulfill our contractual duties to you, in accordance with the Thunderbird Terms of Service.  
+* **Legal Obligation:** We process data when it's necessary to comply with applicable laws or to protect the rights, safety, and property of Thunderbird, our affiliates, users, or third parties.  
 * **Legitimate Interests:** We process data for purposes that are in our legitimate interests, such as securing our Services, communicating with you, and improving our Services. This is done only when these interests are not overridden by your data protection rights or your fundamental rights and freedoms.  
 * **Consent:** We process data when you have explicitly consented to such processing. When we rely on consent as the legal basis, you have the right to withdraw your consent for data processing at any time. The procedures for withdrawal are detailed in this Statement and available on our website.
 
@@ -103,21 +103,21 @@ We aim to promptly respond to requests in compliance with legal requirements. Pl
 
 ## International data transfers
 
-MZLA stores and processes Personal Data in a variety of locations, including your local region, the United States, and other countries where MZLA, its affiliates, subsidiaries, or subprocessors have operations. We transfer Personal Data from the European Union, the United Kingdom, and Switzerland to countries that the European Commission has not recognized as having an adequate level of data protection. When we engage in such transfers, we generally rely on the standard contractual clauses published by the European Commission under [Commission Implementing Decision 2021/914](https://eur-lex.europa.eu/eli/dec_impl/2021/914/oj), to help protect your rights and enable these protections to travel with your data. To learn more about the European Commission’s decisions on the adequacy of the protection of personal data in the countries where MZLA processes personal data, see this article on the [European Commission website](https://commission.europa.eu/law/law-topic/data-protection/international-dimension-data-protection/adequacy-decisions_en).
+Thunderbird stores and processes Personal Data in a variety of locations, including your local region, the United States, and other countries where Thunderbird, its affiliates, subsidiaries, or subprocessors have operations. We transfer Personal Data from the European Union, the United Kingdom, and Switzerland to countries that the European Commission has not recognized as having an adequate level of data protection. When we engage in such transfers, we generally rely on the standard contractual clauses published by the European Commission under [Commission Implementing Decision 2021/914](https://eur-lex.europa.eu/eli/dec_impl/2021/914/oj), to help protect your rights and enable these protections to travel with your data. To learn more about the European Commission’s decisions on the adequacy of the protection of personal data in the countries where Thunderbird processes personal data, see this article on the [European Commission website](https://commission.europa.eu/law/law-topic/data-protection/international-dimension-data-protection/adequacy-decisions_en).
 
 ## Security and Retention
 
-MZLA uses appropriate administrative, technical, and physical security controls to protect your Personal Data. We’ll retain Personal Data associated with your Thunderbird account as long as your account is active and as needed to fulfill contractual obligations, comply with legal requirements, resolve disputes, and enforce agreements. The retention duration depends on the purpose of data collection and any legal obligations.
+Thunderbird uses appropriate administrative, technical, and physical security controls to protect your Personal Data. We’ll retain Personal Data associated with your Thunderbird account as long as your account is active and as needed to fulfill contractual obligations, comply with legal requirements, resolve disputes, and enforce agreements. The retention duration depends on the purpose of data collection and any legal obligations.
 
 ## Security
 
-MZLA uses administrative, technical, and physical security controls where appropriate to protect your Personal Data.
+Thunderbird uses administrative, technical, and physical security controls where appropriate to protect your Personal Data.
 
 ## Contact Us {#contact-us}
 
 Contact us via our [contact form](https://www.thunderbird.net/contact/) or by mail to:
 
-MZLA Technologies Corporation   
+Thunderbird Technologies Corporation   
 Attn: Mozilla \- Privacy   
 447 Sutter Street, Suite 405  
 San Francisco, CA 94108  
@@ -138,13 +138,13 @@ Our Services are not intended for individuals under the age of 13\. We do not in
 
 ## Changes to Our Privacy Statement
 
-MZLA may periodically revise this Privacy Statement. If there are material changes to the statement, we will provide at least 30 days prior notice by updating our website or sending an email to your primary email address associated with your Thunderbird account.
+Thunderbird may periodically revise this Privacy Statement. If there are material changes to the statement, we will provide at least 30 days prior notice by updating our website or sending an email to your primary email address associated with your Thunderbird account.
 
 ## Our use of cookies and tracking technologies
 
 ### Cookies and tracking technologies
 
-MZLA uses cookies to provide, secure and improve our Services or to develop new features and functionality of our Service. For example, we use them to (i) keep you logged in, (ii) remember your preferences, (iii) identify your device for security and fraud purposes, including as needed to maintain the integrity of our Service, (iv) compile statistical reports, and (v) provide information and insight for future development of MZLA products and services. We provide more information below about cookies on MZLA websites, including the cookies we set, the needs we have for those cookies, and the expiration of such cookies.
+Thunderbird uses cookies to provide, secure and improve our Services or to develop new features and functionality of our Service. For example, we use them to (i) keep you logged in, (ii) remember your preferences, (iii) identify your device for security and fraud purposes, including as needed to maintain the integrity of our Service, (iv) compile statistical reports, and (v) provide information and insight for future development of Thunderbird products and services. We provide more information below about cookies on Thunderbird websites, including the cookies we set, the needs we have for those cookies, and the expiration of such cookies.
 
 Our emails to users may contain a pixel tag, which is a small, clear image that can tell us whether or not you have opened an email and in what region you are located. We use this pixel tag to make our email communications more effective and to make sure we are not sending you unwanted email.
 
@@ -160,7 +160,7 @@ Web beacons are electronic images (also called “single-pixel” or “clear GI
 
 #### How do we and our partners use cookies and similar technologies?
 
-The MZLA Services use cookies and similar technologies for a variety of purposes, including to store your preferences and settings, enable you to sign-in, analyze how our Services perform, track your interaction with the Services, develop inferences, combat fraud, and fulfill other legitimate purposes. Some of these cookies and technologies may be provided by third parties, including service providers. For example, our analytics partners may use these technologies in our Services to collect personal information (such as the pages you visit, the links you click on, and similar usage information, identifiers, and device information) related to your online activities over time and across Services for various purposes. MZLA may place non-essential cookies on pages where we market products and services to customers.
+The Thunderbird Services use cookies and similar technologies for a variety of purposes, including to store your preferences and settings, enable you to sign-in, analyze how our Services perform, track your interaction with the Services, develop inferences, combat fraud, and fulfill other legitimate purposes. Some of these cookies and technologies may be provided by third parties, including service providers. For example, our analytics partners may use these technologies in our Services to collect personal information (such as the pages you visit, the links you click on, and similar usage information, identifiers, and device information) related to your online activities over time and across Services for various purposes. Thunderbird may place non-essential cookies on pages where we market products and services to customers.
 
 We and/or our partners also share the information we collect or infer with third parties for these purposes.
 
@@ -168,18 +168,18 @@ The table below provides additional information about how we use different types
 
 | Purpose | Description |
 | :---- | ----- |
-| Required Cookies | MZLA uses required cookies to perform essential website functions and to provide the services. For example, cookies are used to log you in, save your language preferences, improve performance, route traffic between web servers, detect the size of your screen, determine page load times, improve user experience, and for audience measurement. These cookies are necessary for our websites to work. |
+| Required Cookies | Thunderbird uses required cookies to perform essential website functions and to provide the services. For example, cookies are used to log you in, save your language preferences, improve performance, route traffic between web servers, detect the size of your screen, determine page load times, improve user experience, and for audience measurement. These cookies are necessary for our websites to work. |
 | Analytics | We allow third parties to use analytics cookies to understand how visitors use our websites so we can make them better. For example, cookies are used to gather information about the pages our users visit most often and how many clicks it takes for a user to accomplish a task.  |
 
 #### What are your cookie choices and controls? {#what-are-your-cookie-choices-and-controls}
 
 You can control the cookies you encounter on the web using a variety of widely-available tools. For example:
 
-* If your browser sends a [Do Not Track](https://en.wikipedia.org/wiki/Do_Not_Track) (DNT) signal, MZLA will not set non-essential cookies and will not load third party resources which set non-essential cookies.  
+* If your browser sends a [Do Not Track](https://en.wikipedia.org/wiki/Do_Not_Track) (DNT) signal, Thunderbird will not set non-essential cookies and will not load third party resources which set non-essential cookies.  
 * Many browsers provide cookie controls which may limit the types of cookies you encounter online. Check out the documentation for your browser to learn more.  
 * If you enable a browser extension designed to block tracking, such as [Privacy Badger](https://en.wikipedia.org/wiki/Privacy_Badger), non-essential cookies set by a website or third parties may be disabled.  
 * If you enable a browser extension designed to block unwanted content, such as [uBlock Origin](https://en.wikipedia.org/wiki/UBlock_Origin), non-essential cookies will be disabled to the extent that content that sets non-essential cookies will be blocked.  
-* You may use the Global Privacy Control (GPC) to communicate your privacy preferences. If MZLA detects the GPC signal from your device, MZLA will not share your data (we do not sell your data). To learn more, visit [Global Privacy Control — Take Control Of Your Privacy](https://globalprivacycontrol.org/)
+* You may use the Global Privacy Control (GPC) to communicate your privacy preferences. If Thunderbird detects the GPC signal from your device, Thunderbird will not share your data (we do not sell your data). To learn more, visit [Global Privacy Control — Take Control Of Your Privacy](https://globalprivacycontrol.org/)
 
 These choices are specific to the browser you are using. If you access our Services from other devices or browsers, take these actions from those systems to ensure your choices apply to the data collected when you use those systems.
 
@@ -199,7 +199,7 @@ These rights are common to the US State privacy laws:
 
 ### Notice of Collection of Personal Information
 
-We may collect various categories of personal information about our website visitors and users of "Services" which includes MZLA applications, software, products, or services. That information includes identifiers/contact information, demographic information, payment information, commercial information, internet or electronic network activity information, geolocation data, audio, electronic, visual, or similar information, and inferences drawn from such information.
+We may collect various categories of personal information about our website visitors and users of "Services" which includes Thunderbird applications, software, products, or services. That information includes identifiers/contact information, demographic information, payment information, commercial information, internet or electronic network activity information, geolocation data, audio, electronic, visual, or similar information, and inferences drawn from such information.
 
 We collect this information for various purposes. This includes identifying accessibility gaps and offering targeted support, fostering diversity and representation, providing services, troubleshooting, conducting business operations such as billing and security, improving products and supporting research, communicating important information, ensuring personalized experiences, and promoting safety and security.
 
@@ -232,7 +232,7 @@ We value the trust you place in us and are committed to handling your personal i
 If you live in Colorado, Connecticut, or Virginia you have some additional rights:
 
 * If we deny your rights request, you have the right to appeal that decision. We will provide you with the necessary information to submit an appeal at that time.  
-* You have the right to opt out of profiling in furtherance of decisions that produce legal or similarly significant effects concerning the consumer. MZLA does not engage in such profiling as defined by Colorado law, so there’s no need to opt out.
+* You have the right to opt out of profiling in furtherance of decisions that produce legal or similarly significant effects concerning the consumer. Thunderbird does not engage in such profiling as defined by Colorado law, so there’s no need to opt out.
 
 ### Nevada
 
