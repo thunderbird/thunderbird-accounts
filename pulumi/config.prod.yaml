@@ -455,6 +455,8 @@ resources:
                   value: "abandoned_cart"
                 - name: INCOMPLETE_SIGNUP_PURGE_HOURS
                   value: "120"
+                - name: INCOMPLETE_SIGNUP_UNVERIFIED_PURGE_HOURS
+                  value: "720"
                 - name: INCOMPLETE_SIGNUP_PURGE_CRON_HOUR
                   value: "23"
                 - name: INCOMPLETE_SIGNUP_PURGE_CRON_MINUTE
