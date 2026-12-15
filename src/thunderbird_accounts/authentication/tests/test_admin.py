@@ -1,12 +1,16 @@
 from thunderbird_accounts.mail.exceptions import AccountNotFoundError
 from unittest.mock import MagicMock, patch
 
+import uuid
+
 from django.conf import settings
 from django.contrib.admin import AdminSite
+from django.contrib.auth.models import Permission
 from django.contrib.messages.storage.fallback import FallbackStorage
 from django.http import HttpRequest, QueryDict
 from django.test import TestCase, override_settings
 from django.template.response import TemplateResponse
+from django.urls import reverse
 
 from requests import Response
 
@@ -19,7 +23,7 @@ from thunderbird_accounts.authentication.models import User
 from thunderbird_accounts.mail import tasks as mail_tasks
 from thunderbird_accounts.mail.clients import MailClient
 from thunderbird_accounts.mail.models import Account, Domain, Email
-from thunderbird_accounts.core.tests.utils import build_keycloak_success_response
+from thunderbird_accounts.core.tests.utils import build_keycloak_success_response, oidc_force_login
 
 FAKE_OIDC_UUID = '39a7b5e8-7a64-45e3-acf1-ca7d314bfcec'
 
@@ -898,3 +902,27 @@ class AdminResetTotpCredentialsTestCase(TestCase):
         self.assertEqual(response.template_name, 'admin/authentication/user/reset_totp_confirmation.html')
         response.render()
         self.assertIn('Yes, reset TOTP credentials', response.content.decode())
+
+
+class AdminUserChangelistLookupTestCase(TestCase):
+    """Pins which query string lookups the user changelist accepts from view-only staff."""
+
+    def setUp(self):
+        staff = User.objects.create_user(
+            username=f'staff@{settings.PRIMARY_EMAIL_DOMAIN}',
+            oidc_id=FAKE_OIDC_UUID,
+            is_staff=True,
+        )
+        staff.user_permissions.add(Permission.objects.get(codename='view_user'))
+        oidc_force_login(self.client, staff)
+        self.url = reverse('admin:authentication_user_changelist')
+
+    def test_accepts_list_filter_lookup(self):
+        response = self.client.get(self.url, {'is_staff__exact': '1'})
+
+        self.assertEqual(response.status_code, 200)
+
+    def test_rejects_reverse_relation_lookup(self):
+        response = self.client.get(self.url, {'subscription__gt': str(uuid.uuid4())})
+
+        self.assertEqual(response.status_code, 400)
