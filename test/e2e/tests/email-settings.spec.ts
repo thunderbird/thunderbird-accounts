@@ -1,4 +1,4 @@
-import { test } from '@playwright/test';
+import { isBrowserStackIos, test } from '../utils/ios/browserstack-ios-test';
 import { EmailSettingsPage } from '../pages/email-settings-page';
 import { isMobileAndroidProject, ensureWeAreSignedIn, navigateToAccountsHubAndSignIn } from '../utils/utils';
 
@@ -15,7 +15,10 @@ let emailSettingsPage: EmailSettingsPage;
 test.beforeEach(async ({ page }, testInfo) => {
   emailSettingsPage = new EmailSettingsPage(page);
 
-  if (isMobileAndroidProject(testInfo.project.name)) {
+  if (isBrowserStackIos(testInfo)) {
+    // Each real iPhone session starts without auth cookies.
+    await navigateToAccountsHubAndSignIn(page, { browserStackIos: true });
+  } else if (isMobileAndroidProject(testInfo.project.name)) {
     // Android projects cannot load the saved desktop context, so each test signs in separately.
     await navigateToAccountsHubAndSignIn(page, {
       isMobileAndroid: true,

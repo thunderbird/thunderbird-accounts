@@ -1,0 +1,24 @@
+projectName: Thunderbird Accounts
+buildName: TB Accounts E2E Tests iOS Safari
+buildIdentifier: '${DATE_TIME}'
+
+platforms:
+  - browserName: safari
+    osVersion: 26
+    deviceName: iPhone 17
+    playwrightConfigOptions:
+      name: ios-safari
+
+# The SDK configures the connection. utils/ios/browserstack-ios-test.ts owns each session.
+# A single worker waits for teardown before requesting the next real iPhone.
+parallelsPerPlatform: 1
+browserstackLocal: false
+debug: false
+networkLogs: false
+framework: playwright
+idleTimeout: 500
+browserstack.playwrightVersion: 1.63.0 # Keep in sync with package.json.
+browserstack.playwrightLogs: false
+browserstack.maskBasicAuth: true
+browserstack.maskCommands: sendType, sendPress, setHTTPCredentials, setStorageState, setWebAuthnCredentials
+testObservability: false

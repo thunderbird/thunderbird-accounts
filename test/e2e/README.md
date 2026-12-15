@@ -199,6 +199,54 @@ npm run e2e-tests-mobile-browserstack-android-chrome
 
 After the tests finish in your local console you'll see a link to the BrowserStack test session; when signed into your BrowserStack account you'll be able to use that link to see the test session results including video playback.
 
+### iPhone 17 Safari on BrowserStack
+
+Run these commands from `test/e2e` with the BrowserStack credentials above and a
+subscribed test account for the chosen environment. With the stage settings in
+`.env`, run the mobile suite.
+
+```bash
+npm run e2e-tests-mobile-browserstack-ios-safari
+```
+
+With the production settings in `.env`, run the production mobile nightly suite
+or narrow it to the email settings smoke test.
+
+```bash
+npm run prod-nightly-tests-mobile-browserstack-ios-safari
+npm run prod-nightly-tests-mobile-browserstack-ios-safari -- email-settings.spec.ts
+```
+
+The SDK selects a real iPhone 17 running Safari on iOS 26. BrowserStack allows
+one context and one page per real iOS session. The
+[iOS fixture](utils/ios/browserstack-ios-test.ts) creates a fresh session for
+each attempt, hands Playwright the page for the test and its hooks, reports the
+result, and releases the session before the next attempt. Each test that needs
+authentication signs in on its own page. The session fixture has its own
+three-minute timeout so slow device startup leaves time for sign-in and the test.
+
+The iOS project allows one retry even when run locally. If Safari fails during
+the BrowserStack handshake, Playwright can retry in a fresh worker and request a
+new session. A successful retry is reported as flaky. Pass `--retries=0` after
+`--` to inspect only the first attempt.
+
+Dashboard link checks verify the new-tab attributes and load each destination in
+the existing Safari page. The app-password test verifies the value passed to a
+stubbed clipboard write because Safari requires user activation for native
+clipboard access. The [iOS contact request helper](utils/ios/ios-contact-requests.ts)
+stubs the support endpoints inside the page so the tests can inspect form data
+without creating real tickets.
+
+In BrowserStack Automate, open the **Thunderbird Accounts** project and find the
+latest **TB Accounts Nightly Tests iOS Safari** build for production or **TB Accounts E2E Tests iOS Safari**
+for stage. Sessions are named after their Playwright tests. GitHub Actions also
+shows the Playwright summary for the nightly workflow.
+
+The iOS workflow runs at 05:00 UTC and supports manual dispatch. The six
+production BrowserStack nightly workflows share the
+`e2e-browserstack-production-account` queue so only one uses the production test
+account at a time.
+
 ## Debugging E2E Test Failures
 
 Here is some advice for how to investigate E2E test failures.

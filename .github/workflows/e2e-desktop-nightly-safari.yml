@@ -1,8 +1,8 @@
 name: e2e-desktop-nightly-safari
 
 concurrency:
-  group: e2e-desktop-nightly-safari
-  cancel-in-progress: true
+  group: e2e-browserstack-production-account
+  queue: max
 
 on:
   schedule:

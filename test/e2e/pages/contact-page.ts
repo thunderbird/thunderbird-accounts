@@ -1,5 +1,5 @@
 import { type Page, type Locator, expect } from '@playwright/test';
-import { ACCTS_CONTACT_URL, TIMEOUT_2_SECONDS } from '../const/constants';
+import { ACCTS_CONTACT_URL, TIMEOUT_2_SECONDS, TIMEOUT_10_SECONDS, TIMEOUT_30_SECONDS } from '../const/constants';
 
 export class ContactPage {
   readonly page: Page;
@@ -19,7 +19,7 @@ export class ContactPage {
   readonly allowListWarning: Locator;
   readonly joinWaitlistLink: Locator;
 
-  constructor(page: Page) {
+  constructor(page: Page, private readonly browserStackIos = false) {
     this.page = page;
     this.contactHeader = this.page.getByRole('heading', { name: 'Submit a request' });
     this.requiredFieldsText = this.page.getByText('Fields marked with an asterisk (*) are required.');
@@ -39,11 +39,37 @@ export class ContactPage {
   }
 
   async navigateToContactPage() {
+    if (this.browserStackIos) {
+      await this.page.goto(ACCTS_CONTACT_URL, { waitUntil: 'domcontentloaded' });
+      try {
+        await this.waitForFormFieldsToLoad(TIMEOUT_10_SECONDS);
+      } catch {
+        // Safari can render the live form if the init script misses the first
+        // navigation. Revisit once when the expected controls never appear.
+        await this.page.goto(ACCTS_CONTACT_URL, { waitUntil: 'domcontentloaded' });
+        await this.waitForFormFieldsToLoad();
+      }
+      return;
+    }
+
     await this.page.goto(ACCTS_CONTACT_URL);
     await this.waitForFormFieldsToLoad();
   }
 
-  async waitForFormFieldsToLoad() {
+  async waitForFormFieldsToLoad(timeout = TIMEOUT_30_SECONDS) {
+    if (this.browserStackIos) {
+      // The mocked fields can render on iOS even when page evaluation cannot
+      // confirm the stub's state. Use the rendered controls as the readiness signal.
+      await expect.poll(async () => ({
+        productVisible: await this.productSelect.isVisible().catch(() => false),
+        typeVisible: await this.typeSelect.isVisible().catch(() => false),
+      }), {
+        timeout,
+        message: 'The mocked Product and Type of request fields should be visible on iOS.',
+      }).toEqual({ productVisible: true, typeVisible: true });
+      return;
+    }
+
     // Wait for the select elements to be visible and ready
     await this.productSelect.waitFor({ state: 'visible' });
     await this.typeSelect.waitFor({ state: 'visible' });
@@ -54,7 +80,15 @@ export class ContactPage {
 
   async verifyFormDisplayed() {
     // ensure the form shows as expected
-    await expect(this.contactHeader).toBeVisible();
+    if (this.browserStackIos) {
+      // The iOS bridge can omit the matcher result for the heading. Poll the
+      // locator's visibility directly so Playwright handles the assertion locally.
+      await expect.poll(() => this.contactHeader.isVisible(), {
+        message: 'The contact form heading should be visible.',
+      }).toBe(true);
+    } else {
+      await expect(this.contactHeader).toBeVisible();
+    }
     await expect(this.requiredFieldsText).toBeVisible();
     await expect(this.emailInput).toBeVisible();
     await expect(this.subjectInput).toBeVisible();

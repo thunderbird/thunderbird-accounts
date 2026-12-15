@@ -85,7 +85,7 @@ export class DashboardPage {
   readonly logoutLink: Locator;
   readonly contactHeader: Locator;
 
-  constructor(page: Page, isMobileAndroid: boolean = false) {
+  constructor(page: Page, isMobileAndroid: boolean = false, private readonly browserStackIos = false) {
     this.page = page;
     this.isMobileAndroid = isMobileAndroid;
     this.myAccountHeading = this.page.getByRole('heading', { name: 'Account settings' });
@@ -119,6 +119,20 @@ export class DashboardPage {
   }
 
   async navigateToDashboard() {
+    if (this.browserStackIos) {
+      try {
+        await this.page.goto(`${ACCTS_HUB_URL}/dashboard`, { waitUntil: 'domcontentloaded' });
+      } catch (error) {
+        // BrowserStack can miss the navigation event even when Safari has
+        // rendered the dashboard. Require the actual route and heading below.
+        if (!(error instanceof Error) || !error.message.includes('browserstack_error: Timed out waiting for event')) {
+          throw error;
+        }
+      }
+      await this.waitForIosAccountsPage('/dashboard', this.myAccountHeading);
+      return;
+    }
+
     await this.page.goto(`${ACCTS_HUB_URL}/dashboard`);
     await this.waitForPageToSettle();
     // This test expects that the signed-in user already has a tb pro subscription setup
@@ -190,36 +204,41 @@ export class DashboardPage {
     await expect(username).toHaveText(ACCTS_OIDC_EMAIL);
     const password = handoff.getByTestId('generated-app-password');
     await expect(password).toBeVisible();
-    const hasDisplayedPassword = await password.evaluate((element) => Boolean(element.textContent?.trim()));
-    expect(hasDisplayedPassword, 'the displayed app password should be nonblank').toBe(true);
+    if (this.browserStackIos) {
+      await this.verifyIosAppPasswordClipboard(handoff);
+    } else {
+      const hasDisplayedPassword = await password.evaluate((element) => Boolean(element.textContent?.trim()));
+      expect(hasDisplayedPassword, 'the displayed app password should be nonblank').toBe(true);
 
-    // Keep the password in the browser and record the result of the native write.
-    const clipboardWrite = await password.evaluateHandle((element) => {
-      const displayedPassword = element.textContent;
-      const clipboard = navigator.clipboard;
-      const writeText = clipboard.writeText;
-      const result = { copiedDisplayedPassword: false };
-      clipboard.writeText = async (text) => {
-        clipboard.writeText = writeText;
-        await writeText.call(clipboard, text);
-        result.copiedDisplayedPassword = text === displayedPassword;
-      };
-      return result;
-    });
-    await handoff.getByTestId('copy-app-password').click();
-    await expect(handoff.getByTestId('copy-status')).toHaveText('Copied!');
-    const copiedDisplayedPassword = await clipboardWrite.evaluate((result) => result.copiedDisplayedPassword);
-    await clipboardWrite.dispose();
-    expect(copiedDisplayedPassword, 'the native clipboard write should copy the displayed app password').toBe(true);
+      // Keep the password in the browser and record the result of the native write.
+      const clipboardWrite = await password.evaluateHandle((element) => {
+        const displayedPassword = element.textContent;
+        const clipboard = navigator.clipboard;
+        const writeText = clipboard.writeText;
+        const result = { copiedDisplayedPassword: false };
+        clipboard.writeText = async (text) => {
+          clipboard.writeText = writeText;
+          await writeText.call(clipboard, text);
+          result.copiedDisplayedPassword = text === displayedPassword;
+        };
+        return result;
+      });
+      await handoff.getByTestId('copy-app-password').click();
+      await expect(handoff.getByTestId('copy-status')).toHaveText('Copied!');
+      const copiedDisplayedPassword = await clipboardWrite.evaluate((result) => result.copiedDisplayedPassword);
+      await clipboardWrite.dispose();
+      expect(copiedDisplayedPassword, 'the native clipboard write should copy the displayed app password').toBe(true);
+    }
 
     await handoff.getByRole('button', { name: 'Done, I’ve saved it', exact: true }).click();
     await expect(handoff).toBeHidden();
-    await expect(this.appPasswordRow(name)).toBeVisible();
+    await expect(this.appPasswordEntry(name)).toBeVisible();
   }
 
   async removeAppPassword(name: string) {
-    const row = this.appPasswordRow(name);
-    await row.getByRole('button', { name: `Remove ${name}`, exact: true }).click();
+    const entry = this.appPasswordEntry(name);
+    const removeButton = this.browserStackIos ? entry : entry.getByRole('button', { name: `Remove ${name}`, exact: true });
+    await removeButton.click();
 
     const dialog = this.appPasswordSection.getByRole('dialog', { name: 'Remove app password?', exact: true });
     await expect(dialog.getByTestId('revoke-description')).toContainText(`“${name}”`);
@@ -228,14 +247,20 @@ export class DashboardPage {
     const status = this.appPasswordSection.getByTestId('app-password-status');
     await expect(status).toBeVisible();
     await expect(status).toHaveText(`“${name}” was removed.`);
-    await expect(row).toHaveCount(0);
+    await expect(entry).toHaveCount(0);
   }
 
   async removeAppPasswordIfPresent(name: string) {
-    await this.page.reload();
+    if (this.browserStackIos) {
+      // Start cleanup on a fresh dashboard. This clears any unfinished handoff
+      // that disables Remove and waits for the dashboard before reading the list.
+      await this.navigateToDashboard();
+    } else {
+      await this.page.reload();
+    }
     // The badge is rendered only after the app password list loads successfully.
     await expect(this.appPasswordSection.getByTestId('badge')).toHaveText(/^(Set|Not set)$/);
-    if (await this.appPasswordRow(name).count()) {
+    if (await this.appPasswordEntry(name).count()) {
       await this.removeAppPassword(name);
     }
 }
@@ -254,7 +279,7 @@ export class DashboardPage {
   async verifyPasswordChangeNavigation() {
     await this.passwordChangeLink.click({ timeout: TIMEOUT_30_SECONDS });
 
-    const signInPage = new TBAcctsOIDCPage(this.page, this.isMobileAndroid);
+    const signInPage = new TBAcctsOIDCPage(this.page, this.isMobileAndroid, this.browserStackIos);
     const passwordChangeResult: { state: PasswordChangeState } = { state: 'loading' };
 
     try {
@@ -354,6 +379,20 @@ export class DashboardPage {
   }
 
   async verifyManageSubscriptionOpensPortal() {
+    if (this.browserStackIos) {
+      // Verify the link's new-tab contract, then follow its redirect in Safari's only page.
+      const portalPath = '/api/v1/subscription/paddle/portal/';
+      await this.verifyDashboardLinkHref(this.manageSubscriptionButton, portalPath);
+      await expect(this.manageSubscriptionButton).toHaveAttribute('target', '_blank');
+      await this.page.goto(new URL(portalPath, ACCTS_HUB_URL).href, { waitUntil: 'domcontentloaded' });
+      // Poll a boolean so the authenticated portal URL stays in the browser.
+      await expect.poll(() => this.page.evaluate((host) => (
+        location.protocol === 'https:' && location.hostname === host
+      ), PADDLE_HOST), { message: 'Paddle customer portal should load' }).toBe(true);
+      await this.navigateToDashboard();
+      return;
+    }
+
     const [popup] = await Promise.all([
       this.page.waitForEvent('popup'),
       this.manageSubscriptionButton.click(),
@@ -369,8 +408,8 @@ export class DashboardPage {
     await this.userAvatar.click();
     await expect(this.supportLink).toBeVisible();
     await expect(this.logoutLink).toBeVisible();
-    await expect(this.logoutLink).toHaveAttribute('href', '/logout/');
-    await expect(this.userMenuManageSubscriptionLink).toHaveAttribute('href', '/api/v1/subscription/paddle/portal/');
+    await this.verifyDashboardLinkHref(this.logoutLink, '/logout/');
+    await this.verifyDashboardLinkHref(this.userMenuManageSubscriptionLink, '/api/v1/subscription/paddle/portal/');
 
     await this.supportLink.click();
     await this.verifyContactScreenDisplayed();
@@ -385,10 +424,37 @@ export class DashboardPage {
     await expect(this.displayNameSection.getByTestId('display-name-input')).not.toBeVisible();
   }
 
-  private appPasswordRow(name: string) {
+  private appPasswordEntry(name: string) {
+    if (this.browserStackIos) {
+      // Match the uniquely named Remove button directly. The iOS bridge can
+      // find the filtered list row but fail to resolve a button chained to it.
+      return this.appPasswordSection.getByRole('button', { name: `Remove ${name}`, exact: true });
+    }
     return this.appPasswordSection.getByRole('list', { name: 'Your app passwords', exact: true })
       .getByRole('listitem')
       .filter({ has: this.page.getByText(name, { exact: true }) });
+  }
+
+  private async verifyIosAppPasswordClipboard(handoff: Locator) {
+    // Safari gates native clipboard writes on user activation. The remote click
+    // can be rejected, so stub one write and verify the app passes the displayed
+    // password to it. Record only the comparison and leave the secret in Safari.
+    await this.page.evaluate(() => {
+      const handoffElement = document.querySelector<HTMLElement>('[data-testid="app-password-handoff"]');
+      const displayedPassword = handoffElement?.querySelector('[data-testid="generated-app-password"]')?.textContent;
+      if (!handoffElement || !displayedPassword?.trim()) {
+        throw new Error('The displayed app password should be nonblank.');
+      }
+      const clipboard = navigator.clipboard;
+      const writeText = clipboard.writeText;
+      clipboard.writeText = async (text) => {
+        clipboard.writeText = writeText;
+        handoffElement.dataset.e2eClipboardMatches = String(text === displayedPassword);
+      };
+    });
+    await handoff.getByTestId('copy-app-password').click();
+    await expect(handoff.getByTestId('copy-status')).toHaveText('Copied!');
+    await expect(handoff).toHaveAttribute('data-e2e-clipboard-matches', 'true');
   }
 
   private async verifyPinToggle() {
@@ -441,13 +507,27 @@ export class DashboardPage {
     await expect(this.getStartedSection).toContainText('Need Help?');
 
     const appPasswordLink = this.getStartedSection.getByRole('link', { name: 'app password' });
-    await expect(appPasswordLink).toHaveAttribute('href', '#app-password-container');
+    await this.verifyDashboardLinkHref(appPasswordLink, '#app-password-container');
 
     const supportLink = this.getStartedSection.getByRole('link', { name: 'Visit Support Article' });
     await expect(supportLink).toHaveAttribute('href', /support\.tb\.pro/);
     await expect(supportLink).toHaveAttribute('target', '_blank');
 
     await this.verifyServerSettingsValues(this.getStartedSection);
+  }
+
+  private async verifyDashboardLinkHref(link: Locator, expectedHref: string) {
+    if (this.browserStackIos) {
+      // BrowserStack iOS can return a resolved URL for a relative href. Compare
+      // the full destination so a link to another page or origin still fails.
+      const dashboardUrl = `${ACCTS_HUB_URL}/dashboard`;
+      await expect.poll(async () => {
+        const href = await link.getAttribute('href');
+        return href === null ? null : new URL(href, dashboardUrl).href;
+      }, { message: `Dashboard link should resolve to ${expectedHref}.` }).toBe(new URL(expectedHref, dashboardUrl).href);
+    } else {
+      await expect(link).toHaveAttribute('href', expectedHref);
+    }
   }
 
   private async verifyServerSettingsValues(container: Locator) {
@@ -479,9 +559,27 @@ export class DashboardPage {
   }
 
   private async verifyContactScreenDisplayed() {
+    if (this.browserStackIos) {
+      await this.waitForIosAccountsPage('/contact', this.contactHeader);
+      return;
+    }
+
     await this.waitForPageToSettle();
     await expect.poll(async () => new URL(this.page.url()).pathname).toMatch(/^\/contact\/?$/);
     await expect(this.contactHeader).toBeVisible({ timeout: TIMEOUT_30_SECONDS });
+  }
+
+  private async waitForIosAccountsPage(pathname: string, heading: Locator) {
+    // The iOS bridge can report the previous URL after Safari renders the destination.
+    // Read the current document's route and require its visible heading before continuing.
+    const expectedRoute = new URL(pathname, ACCTS_HUB_URL).href;
+    await expect.poll(async () => ({
+      route: await this.page.evaluate(() => location.origin + location.pathname.replace(/\/$/, '')).catch(() => ''),
+      headingVisible: await heading.isVisible().catch(() => false),
+    }), {
+      timeout: TIMEOUT_30_SECONDS,
+      message: `Safari should display the Accounts page at ${pathname}.`,
+    }).toEqual({ route: expectedRoute, headingVisible: true });
   }
 
   private async waitForPageToSettle() {
@@ -508,8 +606,27 @@ export class DashboardPage {
   }: PopupPageAssertion) {
     expect(expectedUrl).toBeTruthy();
     await link.scrollIntoViewIfNeeded();
-    await expect(link).toHaveAttribute('href', expectedUrl);
+    await this.verifyDashboardLinkHref(link, expectedUrl);
     await expect(link).toHaveAttribute('target', '_blank');
+
+    if (this.browserStackIos) {
+      // Real iOS sessions expose one controllable page. The link contract is checked
+      // above, then the destination and its signed-in controls are checked in that page.
+      await this.page.goto(expectedUrl, { waitUntil: 'domcontentloaded' });
+      const expectedOrigin = new URL(expectedUrl).origin;
+      await expect.poll(
+        () => this.page.evaluate(() => location.origin).catch(() => ''),
+        { timeout: TIMEOUT_60_SECONDS, message: `waiting for ${serviceName} to reach its configured origin` },
+      ).toBe(expectedOrigin);
+      if (expectedElement) {
+        await expect(expectedElement(this.page), expectedElementName).toBeVisible({ timeout: TIMEOUT_60_SECONDS });
+      }
+      for (const check of additionalExpectedElements) {
+        await expect(check.expectedElement(this.page), check.expectedElementName).toBeVisible({ timeout: TIMEOUT_60_SECONDS });
+      }
+      await this.navigateToDashboard();
+      return;
+    }
 
     const [popup] = await Promise.all([
       this.page.waitForEvent('popup'),

@@ -17,7 +17,7 @@ export class TbAcctsSignUpPage {
   readonly zoneInfoInput: Locator;
   readonly submitButton: Locator;
 
-  constructor(page: Page, isMobileAndroid: boolean = false) {
+  constructor(page: Page, isMobileAndroid: boolean = false, private readonly browserStackIos = false) {
     this.page = page;
     this.isMobileAndroid = isMobileAndroid;
     this.stepId = this.page.getByTestId('step-id');
@@ -50,6 +50,32 @@ export class TbAcctsSignUpPage {
    * Note: You must be on a page that has a csrfToken available for this to work.
    */
   async _createAllowListEntry(email: string) {
+    if (this.browserStackIos) {
+      // The iOS request bridge can fail with an internal fetch error. Send the
+      // same POST from Safari, where the signed-in page has its session and CSRF token.
+      return this.page.evaluate(async ({ email, accountsOrigin, timeout }) => {
+        if (location.origin !== accountsOrigin) {
+          throw new Error('The allow-list request requires a page on the Accounts origin.');
+        }
+        const csrfToken = (window as Window & { _page?: { csrfToken?: string } })._page?.csrfToken;
+        if (!csrfToken) {
+          throw new Error('The Accounts page did not provide a CSRF token for the allow-list request.');
+        }
+        const response = await fetch('/api/v1/testing/allow-list/', {
+          method: 'POST',
+          mode: 'same-origin',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
+          body: JSON.stringify({ email }),
+          signal: AbortSignal.timeout(timeout),
+        });
+        if (!response.ok) {
+          throw new Error(`The allow-list request returned HTTP ${response.status}.`);
+        }
+        return response.json();
+      }, { email, accountsOrigin: new URL(ACCTS_HUB_URL).origin, timeout: TIMEOUT_30_SECONDS });
+    }
+
     try {
       const csrfToken = await this.page.evaluate('window?._page?.csrfToken') as string;
 
@@ -94,21 +120,27 @@ export class TbAcctsSignUpPage {
     const url = email ? `${ACCTS_SIGN_UP_URL}?email=${encodeURIComponent(email)}` : ACCTS_SIGN_UP_URL;
     await this.page.goto(url);
   }
+
+  async readStepId(): Promise<string | null> {
+    if (this.browserStackIos) {
+      // Vue replaces the hidden input between steps. Look it up and read its
+      // value in one Safari call so the bridge cannot read a detached element.
+      // Return null while the input is absent so the caller's poll can continue.
+      return this.page.evaluate(() => document.querySelector<HTMLInputElement>('input[data-testid="step-id"]')?.value ?? null);
+    }
+    return this.stepId.inputValue();
+  }
   
   /**
    * Advances from the confirm plan step to the username step.
    */
   async confirmPlan() {
-    await expect.poll(async () => {
-      return await this.stepId.inputValue();
-    }).toBe('step-confirm-plan');
+    await expect.poll(() => this.readStepId()).toBe('step-confirm-plan');
 
     await this.submitForm();
 
     await expect.poll(
-      async () => {
-        return await this.stepId.inputValue();
-      },
+      () => this.readStepId(),
       {
         timeout: TIMEOUT_10_SECONDS,
         message: 'waiting for the next step (username) to appear',
@@ -137,9 +169,7 @@ export class TbAcctsSignUpPage {
     
     // we expect to be on the next step; need time for the next page/step to load (will timeout if fails)
     await expect.poll(
-      async () => {
-        return await this.stepId.inputValue();
-      },
+      () => this.readStepId(),
       {
         timeout: TIMEOUT_10_SECONDS,
         message: 'waiting for the next step (password) to appear',
