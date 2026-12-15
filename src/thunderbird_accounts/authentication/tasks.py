@@ -10,6 +10,8 @@ from django.db import OperationalError, transaction
 from django.db.models import Exists, OuterRef, QuerySet
 from django.utils import timezone
 
+from thunderbird_accounts.authentication.clients import KeycloakClient
+from thunderbird_accounts.authentication.exceptions import GetUserError
 from thunderbird_accounts.authentication.models import User, AllowListEntry
 from thunderbird_accounts.authentication.utils import delete_user_data
 from thunderbird_accounts.celery.base import DatabaseTask, PatientExternalServiceTask
@@ -57,6 +59,13 @@ def get_stale_incomplete_signup_users(cutoff_hours: int) -> QuerySet[User]:
         .annotate(has_subscription=Exists(has_subscription))
         .filter(has_subscription=False)
     )
+
+
+def is_in_unverified_grace_period(user: User, keycloak: KeycloakClient, unverified_cutoff: datetime) -> bool:
+    """Return True if the user's email is unverified and they are within the unverified grace period.
+
+    :raises GetUserError: If there was an error during the keycloak user get api request"""
+    return bool(user.oidc_id and user.created_at > unverified_cutoff and not keycloak.is_user_verified(user.oidc_id))
 
 
 @shared_task(base=PatientExternalServiceTask, bind=True)
@@ -169,6 +178,8 @@ def purge_incomplete_signups(self):
 
     Only targets users with no Subscription records (including lapsed/canceled) who are not
     waiting on payment verification after checkout.
+
+    Users whose email is unverified on keycloak are kept until INCOMPLETE_SIGNUP_UNVERIFIED_PURGE_HOURS.
     """
     deleted = 0
     errors = 0
@@ -188,6 +199,9 @@ def purge_incomplete_signups(self):
     switch_status = waffle.switch_is_active(PURGE_INCOMPLETE_SIGNUPS_SWITCH)
     logger.info(f'purge_incomplete_signups: Running with {PURGE_INCOMPLETE_SIGNUPS_SWITCH} = {switch_status}')
 
+    keycloak = KeycloakClient()
+    unverified_cutoff = timezone.now() - timedelta(hours=settings.INCOMPLETE_SIGNUP_UNVERIFIED_PURGE_HOURS)
+
     for user in get_stale_incomplete_signup_users(cutoff_hours=settings.INCOMPLETE_SIGNUP_PURGE_HOURS).iterator():
         try:
             with transaction.atomic():
@@ -204,6 +218,14 @@ def purge_incomplete_signups(self):
                     skipped += 1
                     logger.info(
                         'purge_incomplete_signups: skipped %s because payment verification is pending',
+                        user.uuid,
+                    )
+                    continue
+
+                if is_in_unverified_grace_period(user, keycloak, unverified_cutoff):
+                    skipped += 1
+                    logger.info(
+                        'purge_incomplete_signups: skipped %s because email is not verified',
                         user.uuid,
                     )
                     continue
@@ -250,6 +272,13 @@ def purge_incomplete_signups(self):
             ]
         ):
             user.groups.remove(group)
+            continue
+
+        try:
+            if is_in_unverified_grace_period(user, keycloak, unverified_cutoff):
+                user.groups.remove(group)
+        except GetUserError:
+            logger.warning('purge_incomplete_signups: could not check email verification for %s', user.uuid)
 
     result = {
         'task_status': 'completed',

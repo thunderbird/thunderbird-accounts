@@ -12,6 +12,7 @@ from django.conf import settings
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
+from thunderbird_accounts.authentication.exceptions import GetUserError
 from thunderbird_accounts.authentication.models import User, AllowListEntry
 from thunderbird_accounts.authentication.tasks import (
     tag_abandoned_cart_in_mailchimp,
@@ -383,6 +384,11 @@ class PurgeIncompleteSignupsTaskTestCase(TestCase):
         )
         User.objects.filter(pk=self.user.pk).update(created_at=stale_created_at)
 
+        keycloak_patcher = patch('thunderbird_accounts.authentication.tasks.KeycloakClient')
+        self.mock_keycloak = keycloak_patcher.start().return_value
+        self.mock_keycloak.is_user_verified.return_value = True
+        self.addCleanup(keycloak_patcher.stop)
+
     def test_deletes_stale_incomplete_users(self, mock_delete_user_data):
         mock_delete_user_data.return_value = []
 
@@ -580,6 +586,68 @@ class PurgeIncompleteSignupsTaskTestCase(TestCase):
         self.user.refresh_from_db()
         self.assertEqual(self.user.groups.count(), 1)
         self.assertEqual(result['deleted'], 1)
+
+    def test_skips_unverified_user_within_grace_period(self, mock_delete_user_data):
+        self.mock_keycloak.is_user_verified.return_value = False
+
+        result = purge_incomplete_signups.apply().get()
+
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.groups.count(), 0)
+        self.assertEqual(result['deleted'], 0)
+        self.assertEqual(result['skipped'], 1)
+
+    @override_switch(PURGE_INCOMPLETE_SIGNUPS_SWITCH, active=True)
+    def test_does_not_delete_unverified_user_when_switch_is_active(self, mock_delete_user_data):
+        self.mock_keycloak.is_user_verified.return_value = False
+
+        result = purge_incomplete_signups.apply().get()
+
+        mock_delete_user_data.assert_not_called()
+        self.assertEqual(result['deleted'], 0)
+        self.assertEqual(result['skipped'], 1)
+
+    def test_purges_unverified_user_past_grace_period(self, mock_delete_user_data):
+        self.mock_keycloak.is_user_verified.return_value = False
+        User.objects.filter(pk=self.user.pk).update(
+            created_at=timezone.now() - timedelta(hours=settings.INCOMPLETE_SIGNUP_UNVERIFIED_PURGE_HOURS + 1)
+        )
+
+        result = purge_incomplete_signups.apply().get()
+
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.groups.count(), 1)
+        self.assertEqual(result['deleted'], 1)
+        self.mock_keycloak.is_user_verified.assert_not_called()
+
+    def test_does_not_purge_when_keycloak_check_fails(self, mock_delete_user_data):
+        self.mock_keycloak.is_user_verified.side_effect = GetUserError(error='boom', oidc_id=self.user.oidc_id)
+
+        result = purge_incomplete_signups.apply().get()
+
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.groups.count(), 0)
+        self.assertEqual(result['deleted'], 0)
+        self.assertEqual(result['errors'], 1)
+
+    def test_removes_unverified_user_from_group(self, mock_delete_user_data):
+        self.user.groups.add(Group.objects.create(name='Users to Purge'))
+        self.mock_keycloak.is_user_verified.return_value = False
+
+        purge_incomplete_signups.apply().get()
+
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.groups.count(), 0)
+
+    def test_keeps_user_in_group_when_keycloak_check_fails(self, mock_delete_user_data):
+        self.user.groups.add(Group.objects.create(name='Users to Purge'))
+        self.mock_keycloak.is_user_verified.side_effect = GetUserError(error='boom', oidc_id=self.user.oidc_id)
+
+        result = purge_incomplete_signups.apply().get()
+
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.groups.count(), 1)
+        self.assertEqual(result['task_status'], 'completed')
 
 
 @patch('thunderbird_accounts.authentication.tasks.delete_user_data')

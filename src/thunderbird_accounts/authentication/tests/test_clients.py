@@ -27,6 +27,16 @@ class KeycloakClientLocaleTestCase(SimpleTestCase):
                 )
 
 
+class KeycloakClientIsUserVerifiedTestCase(SimpleTestCase):
+    @patch.object(KeycloakClient, 'request')
+    def test_reads_email_verified_from_keycloak(self, request):
+        for user, expected in [({'emailVerified': True}, True), ({'emailVerified': False}, False), ({}, False)]:
+            with self.subTest(user=user):
+                request.return_value = build_keycloak_success_response(user)
+
+                self.assertIs(KeycloakClient().is_user_verified(OIDC_ID), expected)
+
+
 def _http_error(status_code: int) -> requests.HTTPError:
     response = requests.Response()
     response.status_code = status_code

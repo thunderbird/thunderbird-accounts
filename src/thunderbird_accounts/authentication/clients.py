@@ -191,6 +191,13 @@ class KeycloakClient:
             raise GetUserError(oidc_id=oidc_id, error=f'Error<{exc}>: No response!')
         return response
 
+    def is_user_verified(self, oidc_id: str) -> bool:
+        """Check whether the user has verified their email address on keycloak.
+
+        :raises GetUserError: If there was an error during the keycloak user get api request"""
+        user_data = self.get_user(oidc_id=oidc_id).json()
+        return user_data.get('emailVerified') is True
+
     def delete_user(self, oidc_id: str):
         """Updates a user on keycloak with the give attributes.
 
