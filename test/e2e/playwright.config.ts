@@ -8,6 +8,8 @@ import dotenv from 'dotenv';
 import path from 'path';
 dotenv.config({ path: path.resolve(__dirname, '.env') });
 
+const browserStackIos = process.env.ACCOUNTS_BROWSERSTACK_IOS === '1';
+
 const firefoxLaunchOptions = {
   firefoxUserPrefs: {
     // Disable Firefox's "insecure form submission" confirmation dialog. The
@@ -33,14 +35,16 @@ export default defineConfig({
   fullyParallel: true,
   /* Fail the build on CI if you accidentally left test.only in the source code. */
   forbidOnly: !!process.env.CI,
-  /* Retry on CI only */
-  retries: process.env.CI ? 1 : 0,
+  // The SDK rebuilds the iOS project and reads the retry default from this config.
+  // If Safari's initialize handshake fails, the retry starts in a fresh worker.
+  retries: process.env.CI || browserStackIos ? 1 : 0,
   /* Opt out of parallel tests on CI. */
   workers: process.env.CI ? 1 : 1, // actualy don't run in parallel locally either, for now
   // Global timeout: Playwright will timeout if the entire session (includes all test runs) exceeds this.
   // Must take into account running on mulitple browsers (and BrowserStack is much slower too!). Odds are the
   // tests will time out at the locator/test level first anyway; but there is no default so best to specify
-  globalTimeout: 12 * 60 * 1000,
+  // The iOS budget includes provisioning and signing in on each sequential attempt.
+  globalTimeout: (browserStackIos ? 55 : 12) * 60 * 1000,
   // Individual test timeout - a single test will time out if it is still running after this time (ms)
   timeout: 150 * 1000, // 2.5 minutes
   /* Generate HTML in local development and local-stack CI only. */
@@ -67,7 +71,11 @@ export default defineConfig({
   },
 
   /* Configure projects for major browsers */
-  projects: [
+  projects: browserStackIos ? [
+    // The iOS SDK profile supplies the remote connection for this project.
+    // Each attempt signs in on its own device session.
+    { name: 'ios-safari', use: { browserName: 'webkit' } },
+  ] : [
     // Setup browsers - signs into TB Accounts once for all the tests and saves auth
     { name: 'desktop-setup',
       testMatch: /.*\.desktop.setup\.ts/,

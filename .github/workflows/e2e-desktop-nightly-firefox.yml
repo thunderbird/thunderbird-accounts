@@ -1,8 +1,8 @@
 name: e2e-desktop-nightly-firefox
 
 concurrency:
-  group: e2e-desktop-nightly-firefox
-  cancel-in-progress: true
+  group: e2e-browserstack-production-account
+  queue: max
 
 on:
   schedule:

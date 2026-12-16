@@ -214,6 +214,7 @@ type SignInOptions = {
     username?: string | null;
     password?: string | null;
     isMobileAndroid?: boolean;
+    browserStackIos?: boolean;
 };
 
 /**
@@ -231,10 +232,11 @@ export const navigateToAccountsHubAndSignIn = async (
         username = null,
         password = null,
         isMobileAndroid = false,
+        browserStackIos = false,
     }: SignInOptions = {},
 ) => {
     console.log(`navigating to accounts hub ${ACCTS_TARGET_ENV} (${ACCTS_HUB_URL})`);   
-    const tbAcctsSignInPage = new TBAcctsOIDCPage(page, isMobileAndroid);
+    const tbAcctsSignInPage = new TBAcctsOIDCPage(page, isMobileAndroid, browserStackIos);
     const tbAcctsHubPage = new TBAcctsHubPage(page);
     
     await page.goto(`${ACCTS_HUB_URL}`, {

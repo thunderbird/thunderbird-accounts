@@ -1,4 +1,4 @@
-import { test } from '@playwright/test';
+import { isBrowserStackIos, test } from '../utils/ios/browserstack-ios-test';
 import { DashboardPage } from '../pages/dashboard-page';
 import { isMobileAndroidProject, navigateToAccountsHubAndSignIn } from '../utils/utils';
 
@@ -8,15 +8,18 @@ import {
   PLAYWRIGHT_TAG_E2E_SUITE_MOBILE,
   PLAYWRIGHT_TAG_E2E_PROD_MOBILE_NIGHTLY,
   ACCTS_TARGET_ENV,
+  TIMEOUT_60_SECONDS,
 } from '../const/constants';
 
 let dashboardPage: DashboardPage;
 
 test.beforeEach(async ({ page }, testInfo) => {
   const isMobileAndroid = isMobileAndroidProject(testInfo.project.name);
-  dashboardPage = new DashboardPage(page, isMobileAndroid);
+  const browserStackIos = isBrowserStackIos(testInfo);
+  dashboardPage = new DashboardPage(page, isMobileAndroid, browserStackIos);
   await navigateToAccountsHubAndSignIn(page, {
     isMobileAndroid,
+    browserStackIos,
   });
 });
 
@@ -35,8 +38,13 @@ test.describe('dashboard controls on browser', {
     PLAYWRIGHT_TAG_E2E_PROD_MOBILE_NIGHTLY,
   ],
 }, () => {
-  test('all visible dashboard controls work as expected', async () => {
+  test('all visible dashboard controls work as expected', async ({}, testInfo) => {
     test.skip(ACCTS_TARGET_ENV == 'dev', 'Skipping this test when running on local dev stack until we automate tb subscribe step');
+    if (isBrowserStackIos(testInfo)) {
+      // This test pays for remote Safari startup and several cross-service
+      // navigations in the same attempt, each of which can take time to settle.
+      test.setTimeout(testInfo.timeout + TIMEOUT_60_SECONDS);
+    }
 
     await dashboardPage.navigateToDashboard();
     await dashboardPage.verifyDashboardSignedIn();

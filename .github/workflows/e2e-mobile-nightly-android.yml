@@ -1,8 +1,8 @@
 name: e2e-mobile-nightly-android
 
 concurrency:
-  group: e2e-mobile-nightly-android
-  cancel-in-progress: true
+  group: e2e-browserstack-production-account
+  queue: max
 
 on:
   schedule:
