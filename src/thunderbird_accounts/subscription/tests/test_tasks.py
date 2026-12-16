@@ -1,4 +1,4 @@
-from thunderbird_accounts.celery.exceptions import TaskFailed
+from thunderbird_accounts.celery.exceptions import RetryableExternalServiceError, TaskFailed
 import requests
 import json
 import datetime
@@ -6,6 +6,7 @@ import hashlib
 from pathlib import Path
 from unittest.mock import patch, Mock, MagicMock
 
+from celery.exceptions import Retry
 from django.conf import settings
 from django.core.signing import Signer
 from django.test import TestCase, override_settings
@@ -1233,6 +1234,36 @@ class AddSubscriberToMailchimpList(TestCase):
             [{'name': abandoned_cart_tag, 'status': 'inactive'}],
             remove_tag_request[1]['json']['tags'],
         )
+
+
+@override_settings(USE_MAILCHIMP=True, MAILCHIMP_DC='test', MAILCHIMP_LIST_ID='test')
+class ArchiveMailchimpMemberTestCase(TestCase):
+    @patch('requests.request')
+    def test_archives_member_or_accepts_missing_member(self, request_mock):
+        subscriber_hash = MailchimpClient.hash_email('user@example.com')
+        for status_code in (204, 404):
+            with self.subTest(status_code=status_code):
+                response = requests.Response()
+                response.status_code = status_code
+                request_mock.return_value = response
+
+                tasks.archive_mailchimp_member.run(subscriber_hash)
+
+                self.assertEqual(request_mock.call_args.kwargs['method'], 'DELETE')
+                self.assertTrue(request_mock.call_args.kwargs['url'].endswith(f'/lists/test/members/{subscriber_hash}'))
+
+    @patch('requests.request')
+    def test_retries_when_mailchimp_is_unavailable(self, request_mock):
+        response = requests.Response()
+        response.status_code = 503
+        request_mock.return_value = response
+
+        with patch.object(tasks.archive_mailchimp_member, 'retry', side_effect=Retry()) as retry:
+            with self.assertRaises(Retry):
+                tasks.archive_mailchimp_member.run(MailchimpClient.hash_email('user@example.com'))
+
+        retry.assert_called_once()
+        self.assertIsInstance(retry.call_args.kwargs['exc'], RetryableExternalServiceError)
 
 
 class RemoveTagFromMailchimpMemberTestCase(TestCase):
