@@ -77,7 +77,7 @@ const load = async () => {
     }
   } catch (e) {
     console.error(e);
-    error.value = String(e);
+    error.value = e instanceof Error ? e.message : String(e);
   } finally {
     isLoading.value = false;
   }
@@ -108,7 +108,7 @@ const retry = async () => {
     emit('queued');
   } catch (e) {
     console.error(e);
-    error.value = String(e);
+    error.value = e instanceof Error ? e.message : String(e);
   } finally {
     isVerifying.value = false;
   }

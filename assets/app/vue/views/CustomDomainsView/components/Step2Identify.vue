@@ -61,7 +61,7 @@ const onContinue = async () => {
     }
   } catch (e) {
     console.error(e);
-    error.value = String(e);
+    error.value = e instanceof Error ? e.message : String(e);
   } finally {
     isLoadingRecords.value = false;
   }
@@ -93,7 +93,7 @@ const onVerify = async () => {
     emit('verify', selectedProvider.value);
   } catch (e) {
     console.error(e);
-    error.value = String(e);
+    error.value = e instanceof Error ? e.message : String(e);
   } finally {
     isVerifying.value = false;
   }

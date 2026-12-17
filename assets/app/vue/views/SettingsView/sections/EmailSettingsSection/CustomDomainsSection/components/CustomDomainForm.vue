@@ -18,9 +18,9 @@ const { t, te } = useI18n();
 const router = useRouter();
 const isCustomDomainsRevampActive = isWaffleFlagActive(WAFFLE_FLAG.CUSTOM_DOMAINS_REVAMP);
 
-const onAddDomainClick = () => {
+const onAddDomainClick = async () => {
   if (isCustomDomainsRevampActive) {
-    router.push('/custom-domains');
+    await router.push('/custom-domains');
     return;
   }
   step.value = STEP.ADD;
@@ -674,18 +674,6 @@ watch(() => props.lastDomainRemoved, (newLastDomainRemoved) => {
     >
       <p>{{ customDomainError }}</p>
     </notice-bar>
-
-    <!-- TODO: Uncomment this once we have the task / job to automatically verify domains -->
-    <!-- <notice-bar :type="NoticeBarTypes.Info" class="verify-step-notice-bar" v-if="showNoticeBar">
-      <strong>{{ t('views.mail.sections.customDomains.verifyStepInfoTitle') }}</strong>
-      <p>{{ t('views.mail.sections.customDomains.verifyStepInfoDescription') }}</p>
-
-      <template #cta>
-        <button class="close-button" @click="showNoticeBar = false" :aria-label="t('views.mail.sections.customDomains.dismissNotice')">
-          <ph-x size="24" aria-hidden="true" />
-        </button>
-      </template>
-    </notice-bar> -->
 
     <primary-button
       class="verify-step-button"

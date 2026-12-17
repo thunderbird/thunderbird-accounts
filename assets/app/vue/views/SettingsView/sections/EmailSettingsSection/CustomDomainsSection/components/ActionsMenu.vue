@@ -65,7 +65,7 @@ const handleRetry = async () => {
     showMenu.value = false;
 
     if (props.domain.status === DOMAIN_STATUS.FAILED) {
-      router.push({ path: '/custom-domains', state: { verificationResultsDomain: props.domain.name } });
+      await router.push({ path: '/custom-domains', state: { verificationResultsDomain: props.domain.name } });
       return;
     }
 
@@ -77,10 +77,10 @@ const handleRetry = async () => {
       } else if (!data.success) {
         emit('custom-domain-error', data.error);
       } else {
-        router.push({ path: '/custom-domains', state: { verificationQueuedDomain: props.domain.name } });
+        await router.push({ path: '/custom-domains', state: { verificationQueuedDomain: props.domain.name } });
       }
     } catch (error) {
-      emit('custom-domain-error', String(error));
+      emit('custom-domain-error', error instanceof Error ? error.message : String(error));
     }
     return;
   }
@@ -109,7 +109,7 @@ const handleRetry = async () => {
       emit('custom-domain-verified', { name: props.domain.name, status: DOMAIN_STATUS.FAILED });
     }
   } catch (error) {
-    emit('custom-domain-error', String(error));
+    emit('custom-domain-error', error instanceof Error ? error.message : String(error));
   }
 
   showMenu.value = false;
@@ -126,16 +126,16 @@ const handleClickOutside = (event: MouseEvent) => {
   }
 };
 
-const handleContinueSetup = () => {
+const handleContinueSetup = async () => {
   showMenu.value = false;
-  router.push({ path: '/custom-domains', state: { continueSetupDomain: props.domain.name } });
+  await router.push({ path: '/custom-domains', state: { continueSetupDomain: props.domain.name } });
 };
 
-const handleViewDnsRecords = () => {
+const handleViewDnsRecords = async () => {
   // With the revamp enabled, the records are part of the verification results
   if (isCustomDomainsRevampActive) {
     showMenu.value = false;
-    router.push({ path: '/custom-domains', state: { verificationResultsDomain: props.domain.name } });
+    await router.push({ path: '/custom-domains', state: { verificationResultsDomain: props.domain.name } });
     return;
   }
 

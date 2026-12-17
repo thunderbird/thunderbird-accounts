@@ -30,7 +30,19 @@ const queuedDomain = entry.verificationQueuedDomain ?? null;
 const resultsDomain = ref<string | null>(entry.verificationResultsDomain ?? null);
 const setupDomain = entry.continueSetupDomain ?? initialDomain;
 
-const currentStep = ref(queuedDomain ? 2 : setupDomain ? 1 : 0);
+const getInitialStep = (): number => {
+  if (queuedDomain) {
+    return 2;
+  }
+
+  if (setupDomain) {
+    return 1;
+  }
+
+  return 0;
+};
+
+const currentStep = ref(getInitialStep());
 const customDomain = ref<string | null>(queuedDomain ?? resultsDomain.value ?? setupDomain);
 const dnsProvider = ref<string | null>(null);
 
@@ -40,8 +52,8 @@ const steps = computed(() => [
   { key: 'summary', label: t('views.customDomains.steps.summary') },
 ]);
 
-const onCancel = () => {
-  router.push('/settings');
+const onCancel = async () => {
+  await router.push('/settings');
 };
 
 const onDomainAdded = (domainName: string) => {
@@ -64,14 +76,14 @@ const onSelectDifferentProvider = () => {
   currentStep.value = 1;
 };
 
-const onAddAliases = () => {
+const onAddAliases = async () => {
   // Email aliases are managed from the email settings
-  router.push('/settings');
+  await router.push('/settings');
 };
 
-const onDone = () => {
+const onDone = async () => {
   requestCustomDomainsExpanded();
-  router.push('/settings');
+  await router.push('/settings');
 };
 </script>
 

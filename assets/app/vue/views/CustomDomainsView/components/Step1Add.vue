@@ -40,7 +40,7 @@ const onSubmit = async () => {
     }
   } catch (e) {
     console.error(e);
-    error.value = String(e);
+    error.value = e instanceof Error ? e.message : String(e);
   } finally {
     isAdding.value = false;
   }
