@@ -418,7 +418,10 @@ def create_custom_domain(request: AuthenticatedHttpRequest):
 @active_subscription_required
 def list_custom_domains(request: AuthenticatedHttpRequest):
     """Lists the user's custom domains and their verification status"""
-    domains = [{'name': domain.name, 'status': domain.status} for domain in request.user.domains.all()]
+    domains = [
+        {'name': domain.name, 'status': domain.status, 'setupIncomplete': domain.is_setup_incomplete}
+        for domain in request.user.domains.all()
+    ]
     return JsonResponse({'success': True, 'domains': domains})
 
 

@@ -541,8 +541,34 @@ class ListCustomDomainsTestCase(TestCase):
         data = json.loads(response.content.decode())
         self.assertTrue(data['success'])
         self.assertEqual(
-            [{'name': 'example.com', 'status': Domain.DomainStatus.PENDING}],
+            [{'name': 'example.com', 'status': Domain.DomainStatus.PENDING, 'setupIncomplete': True}],
             data['domains'],
+        )
+
+    def test_marks_only_domains_left_before_verification_as_setup_incomplete(self):
+        now = datetime.datetime.now(datetime.UTC)
+        Domain.objects.create(name='added.com', user=self.user)
+        Domain.objects.create(name='queued.com', user=self.user, dns_provider='godaddy')
+        Domain.objects.create(name='legacy-attempt.com', user=self.user, last_verification_attempt=now)
+        Domain.objects.create(
+            name='verified.com', user=self.user, status=Domain.DomainStatus.VERIFIED, last_verification_attempt=now
+        )
+        Domain.objects.create(name='failed.com', user=self.user, status=Domain.DomainStatus.FAILED)
+
+        request = self.request_factory.get(self.url)
+        request.user = self.user
+
+        data = json.loads(list_custom_domains(request).content.decode())
+
+        self.assertEqual(
+            {
+                'added.com': True,
+                'queued.com': False,
+                'legacy-attempt.com': False,
+                'verified.com': False,
+                'failed.com': False,
+            },
+            {domain['name']: domain['setupIncomplete'] for domain in data['domains']},
         )
 
 

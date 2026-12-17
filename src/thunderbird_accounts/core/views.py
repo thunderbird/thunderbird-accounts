@@ -128,6 +128,7 @@ def home(request: HttpRequest):
             {
                 'name': domain.name,
                 'status': domain.status,
+                'setupIncomplete': domain.is_setup_incomplete,
             }
             for domain in domains
         ]

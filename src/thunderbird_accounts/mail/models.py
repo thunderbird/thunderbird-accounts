@@ -163,5 +163,14 @@ class Domain(BaseStalwartObject):
         help_text=_('Per-record outcome of the last verification attempt, used to explain a failed verification'),
     )
 
+    @property
+    def is_setup_incomplete(self) -> bool:
+        """Whether the domain was added but its setup was left before a verification was ever requested"""
+        return (
+            self.status == self.DomainStatus.PENDING
+            and not self.dns_provider
+            and self.last_verification_attempt is None
+        )
+
     def __str__(self):
         return f'{self.name} - {self.status.capitalize()}'

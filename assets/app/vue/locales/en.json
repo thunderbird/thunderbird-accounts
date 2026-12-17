@@ -298,6 +298,7 @@
           "verifyStepNote": "{'If your registrar doesn’t allow \"@\" for the root domain, leave the Name/Host field empty. For SRV records, give Thundermail the lowest priority number.'}",
           "verifyStepButton": "Verify Domain",
           "viewDnsRecords": "View DNS records",
+          "continueSetup": "Continue setup",
           "recordsTableHeaderType": "Type",
           "recordsTableHeaderNameHost": "{'Name/Host'}",
           "recordsTableHeaderValueData": "{'Value/Data'}",

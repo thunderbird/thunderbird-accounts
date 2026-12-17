@@ -19,13 +19,19 @@ const { requestCustomDomainsExpanded } = useEmailSettings();
 const initialDomain = typeof route.query.domain === 'string' ? route.query.domain : null;
 
 // The domain actions menu says where to land through the navigation state, which keeps the domain
-// out of the URL: on the summary once it has queued a verification, or on the results of a failed one
-const entry = (window.history.state ?? {}) as { verificationQueuedDomain?: string; verificationResultsDomain?: string };
+// out of the URL: on the summary once it has queued a verification, on the results of a failed one,
+// or back on choosing the DNS provider of a domain whose setup was left before verifying
+const entry = (window.history.state ?? {}) as {
+  verificationQueuedDomain?: string;
+  verificationResultsDomain?: string;
+  continueSetupDomain?: string;
+};
 const queuedDomain = entry.verificationQueuedDomain ?? null;
 const resultsDomain = ref<string | null>(entry.verificationResultsDomain ?? null);
+const setupDomain = entry.continueSetupDomain ?? initialDomain;
 
-const currentStep = ref(queuedDomain ? 2 : initialDomain ? 1 : 0);
-const customDomain = ref<string | null>(queuedDomain ?? resultsDomain.value ?? initialDomain);
+const currentStep = ref(queuedDomain ? 2 : setupDomain ? 1 : 0);
+const customDomain = ref<string | null>(queuedDomain ?? resultsDomain.value ?? setupDomain);
 const dnsProvider = ref<string | null>(null);
 
 const steps = computed(() => [
