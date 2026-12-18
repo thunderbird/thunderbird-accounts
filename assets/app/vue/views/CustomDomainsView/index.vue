@@ -29,6 +29,7 @@ const entry = (window.history.state ?? {}) as {
 const queuedDomain = entry.verificationQueuedDomain ?? null;
 const resultsDomain = ref<string | null>(entry.verificationResultsDomain ?? null);
 const setupDomain = entry.continueSetupDomain ?? initialDomain;
+const isFirstSetup = !queuedDomain && !resultsDomain.value;
 
 const getInitialStep = (): number => {
   if (queuedDomain) {
@@ -106,6 +107,7 @@ export default {
 
     <template v-else>
       <step-indicator
+        v-if="isFirstSetup"
         class="steps"
         :steps="steps"
         :current-step="currentStep"

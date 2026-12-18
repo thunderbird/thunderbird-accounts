@@ -59,15 +59,9 @@ const emitVerificationResult = (data: {
 
 const handleRetry = async () => {
   // With the revamp enabled, verification (and re-verification) runs in the background and the
-  // custom domains view takes over: a failed domain explains what to fix, anything else queues a new
-  // verification and shows its summary
+  // custom domains view shows it in progress
   if (isCustomDomainsRevampActive) {
     showMenu.value = false;
-
-    if (props.domain.status === DOMAIN_STATUS.FAILED) {
-      await router.push({ path: '/custom-domains', state: { verificationResultsDomain: props.domain.name } });
-      return;
-    }
 
     try {
       const data = await verifyDomain(props.domain.name);

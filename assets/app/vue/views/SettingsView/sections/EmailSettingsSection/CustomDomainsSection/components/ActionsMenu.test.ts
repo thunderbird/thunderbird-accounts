@@ -1,11 +1,14 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import i18n from '@/composables/i18n';
 import { WAFFLE_FLAG } from '@/types';
 import ActionsMenu from './ActionsMenu.vue';
 import { DOMAIN_STATUS } from '../types';
+import { verifyDomain } from '../api';
+
+vi.mock('../api', () => ({ verifyDomain: vi.fn() }));
 
 const mountMenu = (
   status: DOMAIN_STATUS,
@@ -33,6 +36,7 @@ const openMenu = async (wrapper: ReturnType<typeof mount>) => {
 
 afterEach(() => {
   delete (window as any).waffle;
+  vi.mocked(verifyDomain).mockReset();
 });
 
 describe('ActionsMenu', () => {
@@ -70,4 +74,20 @@ describe('ActionsMenu', () => {
 
     expect(await openMenu(wrapper)).toEqual(['View DNS records', 'Verify', 'Delete']);
   });
+
+  it.each([DOMAIN_STATUS.FAILED, DOMAIN_STATUS.VERIFIED])(
+    'queues a verification of a %s domain and shows it in progress',
+    async (status) => {
+      vi.mocked(verifyDomain).mockResolvedValue({ success: true, queued: true });
+      const { wrapper, router } = mountMenu(status, { revamp: true });
+      await openMenu(wrapper);
+
+      await wrapper.findAll('.dropdown button')[1].trigger('click');
+      await flushPromises();
+
+      expect(verifyDomain).toHaveBeenCalledWith('example.com');
+      expect(router.currentRoute.value.path).toBe('/custom-domains');
+      expect(router.options.history.state).toMatchObject({ verificationQueuedDomain: 'example.com' });
+    }
+  );
 });
