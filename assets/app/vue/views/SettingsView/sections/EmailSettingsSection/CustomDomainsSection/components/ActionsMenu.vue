@@ -1,7 +1,10 @@
 <script setup lang="ts">
-import { ref, onMounted, onBeforeUnmount } from 'vue';
+import { computed, ref, onMounted, onBeforeUnmount } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { PhDotsThreeVertical } from '@phosphor-icons/vue';
+import { useRouter } from 'vue-router';
+import { WAFFLE_FLAG } from '@/types';
+import { isWaffleFlagActive } from '@/utils';
 
 // Types
 import { DOMAIN_STATUS } from '../types';
@@ -14,6 +17,7 @@ const props = defineProps<{
   domain: {
     name: string;
     status: string;
+    setupIncomplete?: boolean;
     emailsCount?: number;
   };
 }>();
@@ -30,6 +34,9 @@ const showMenu = ref(false);
 const menuRef = ref<HTMLElement | null>(null);
 
 const { t } = useI18n();
+const router = useRouter();
+const isCustomDomainsRevampActive = isWaffleFlagActive(WAFFLE_FLAG.CUSTOM_DOMAINS_REVAMP);
+const isSetupIncomplete = computed(() => isCustomDomainsRevampActive && Boolean(props.domain.setupIncomplete));
 
 const toggleMenu = () => {
   showMenu.value = !showMenu.value;
@@ -51,6 +58,27 @@ const emitVerificationResult = (data: {
 };
 
 const handleRetry = async () => {
+  // With the revamp enabled, verification (and re-verification) runs in the background and the
+  // custom domains view shows it in progress
+  if (isCustomDomainsRevampActive) {
+    showMenu.value = false;
+
+    try {
+      const data = await verifyDomain(props.domain.name);
+
+      if (data.code === 'mail_backend_unavailable') {
+        emit('custom-domain-error', t('views.mail.sections.customDomains.mailBackendUnavailable'));
+      } else if (!data.success) {
+        emit('custom-domain-error', data.error);
+      } else {
+        await router.push({ path: '/custom-domains', state: { verificationQueuedDomain: props.domain.name } });
+      }
+    } catch (error) {
+      emit('custom-domain-error', error instanceof Error ? error.message : String(error));
+    }
+    return;
+  }
+
   try {
     const data = await verifyDomain(props.domain.name);
 
@@ -75,7 +103,7 @@ const handleRetry = async () => {
       emit('custom-domain-verified', { name: props.domain.name, status: DOMAIN_STATUS.FAILED });
     }
   } catch (error) {
-    emit('custom-domain-error', String(error));
+    emit('custom-domain-error', error instanceof Error ? error.message : String(error));
   }
 
   showMenu.value = false;
@@ -92,7 +120,19 @@ const handleClickOutside = (event: MouseEvent) => {
   }
 };
 
-const handleViewDnsRecords = () => {
+const handleContinueSetup = async () => {
+  showMenu.value = false;
+  await router.push({ path: '/custom-domains', state: { continueSetupDomain: props.domain.name } });
+};
+
+const handleViewDnsRecords = async () => {
+  // With the revamp enabled, the records are part of the verification results
+  if (isCustomDomainsRevampActive) {
+    showMenu.value = false;
+    await router.push({ path: '/custom-domains', state: { verificationResultsDomain: props.domain.name } });
+    return;
+  }
+
   emit('custom-domain-view-dns-records', props.domain.name);
   showMenu.value = false;
 };
@@ -113,17 +153,22 @@ onBeforeUnmount(() => {
     </button>
 
     <div v-if="showMenu" class="dropdown">
-      <button @click="handleViewDnsRecords">
-        {{ t('views.mail.sections.customDomains.viewDnsRecords') }}
+      <button v-if="isSetupIncomplete" @click="handleContinueSetup">
+        {{ t('views.mail.sections.customDomains.continueSetup') }}
       </button>
-      <button @click="handleRetry">
-        <template v-if="props.domain.status !== DOMAIN_STATUS.VERIFIED">
-          {{ t('views.mail.sections.customDomains.verify') }}
-        </template>
-        <template v-else>
-          {{ t('views.mail.sections.customDomains.reVerify') }}
-        </template>
-      </button>
+      <template v-else>
+        <button @click="handleViewDnsRecords">
+          {{ t('views.mail.sections.customDomains.viewDnsRecords') }}
+        </button>
+        <button @click="handleRetry">
+          <template v-if="props.domain.status !== DOMAIN_STATUS.VERIFIED">
+            {{ t('views.mail.sections.customDomains.verify') }}
+          </template>
+          <template v-else>
+            {{ t('views.mail.sections.customDomains.reVerify') }}
+          </template>
+        </button>
+      </template>
       <button @click="handleDelete">{{ t('views.mail.sections.customDomains.delete') }}</button>
     </div>
   </div>

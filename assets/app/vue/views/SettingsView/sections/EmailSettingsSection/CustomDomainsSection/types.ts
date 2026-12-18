@@ -36,6 +36,7 @@ export type StaleDNSRecord = {
 export type CustomDomain = {
   name: string;
   status: DOMAIN_STATUS;
+  setupIncomplete?: boolean;
   emailsCount?: number;
 };
 
@@ -45,4 +46,11 @@ export type DomainVerificationResult = {
   staleDnsRecords: StaleDNSRecord[];
   criticalErrors: string[];
   warnings: string[];
+};
+
+export type AddCustomDomainResponse = {
+  success: boolean;
+  domain_name?: string;
+  error?: string;
+  code?: string;
 };

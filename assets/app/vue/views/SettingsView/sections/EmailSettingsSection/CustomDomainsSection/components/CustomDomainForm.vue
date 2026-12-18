@@ -3,6 +3,9 @@ import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { PrimaryButton, TextInput, NoticeBar, NoticeBarTypes } from '@thunderbirdops/services-ui';
 import { PhWarningCircle, PhWarningOctagon } from '@phosphor-icons/vue';
+import { useRouter } from 'vue-router';
+import { WAFFLE_FLAG } from '@/types';
+import { isWaffleFlagActive } from '@/utils';
 
 // Types
 import { CustomDomain, DNSRecord, StaleDNSRecord, STEP, DOMAIN_STATUS, DNSRecordStatus } from '../types';
@@ -12,6 +15,16 @@ import type { DomainVerificationResult } from '../types';
 import { addCustomDomain, verifyDomain, getRemoteDNSRecords } from '../api';
 
 const { t, te } = useI18n();
+const router = useRouter();
+const isCustomDomainsRevampActive = isWaffleFlagActive(WAFFLE_FLAG.CUSTOM_DOMAINS_REVAMP);
+
+const onAddDomainClick = async () => {
+  if (isCustomDomainsRevampActive) {
+    await router.push('/custom-domains');
+    return;
+  }
+  step.value = STEP.ADD;
+};
 
 type InlineIssueSeverity = 'critical' | 'warning';
 
@@ -549,7 +562,7 @@ watch(() => props.lastDomainRemoved, (newLastDomainRemoved) => {
   <template v-if="step === STEP.INITIAL">
     <primary-button
       outline
-      @click="step = STEP.ADD"
+      @click="onAddDomainClick"
       v-if="customDomains.length < maxCustomDomains"
     >
       {{ t('views.mail.sections.customDomains.addDomain') }}
@@ -661,18 +674,6 @@ watch(() => props.lastDomainRemoved, (newLastDomainRemoved) => {
     >
       <p>{{ customDomainError }}</p>
     </notice-bar>
-
-    <!-- TODO: Uncomment this once we have the task / job to automatically verify domains -->
-    <!-- <notice-bar :type="NoticeBarTypes.Info" class="verify-step-notice-bar" v-if="showNoticeBar">
-      <strong>{{ t('views.mail.sections.customDomains.verifyStepInfoTitle') }}</strong>
-      <p>{{ t('views.mail.sections.customDomains.verifyStepInfoDescription') }}</p>
-
-      <template #cta>
-        <button class="close-button" @click="showNoticeBar = false" :aria-label="t('views.mail.sections.customDomains.dismissNotice')">
-          <ph-x size="24" aria-hidden="true" />
-        </button>
-      </template>
-    </notice-bar> -->
 
     <primary-button
       class="verify-step-button"

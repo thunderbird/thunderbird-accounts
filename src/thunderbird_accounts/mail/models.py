@@ -2,6 +2,7 @@
 Stalwart reference models live here
 """
 
+from django.core.serializers.json import DjangoJSONEncoder
 from django.db import models
 from django.forms import CharField
 from django.utils.translation import gettext_lazy as _
@@ -149,6 +150,27 @@ class Domain(BaseStalwartObject):
     last_verification_attempt = models.DateTimeField(
         null=True, blank=True, help_text=_('Date and time of the last verification attempt')
     )
+    dns_provider = models.CharField(
+        max_length=50,
+        blank=True,
+        default='',
+        help_text=_('Id of the DNS provider the user said manages this domain, used to tailor the DNS instructions'),
+    )
+    last_verification_result = models.JSONField(
+        null=True,
+        blank=True,
+        encoder=DjangoJSONEncoder,
+        help_text=_('Per-record outcome of the last verification attempt, used to explain a failed verification'),
+    )
+
+    @property
+    def is_setup_incomplete(self) -> bool:
+        """Whether the domain was added but its setup was left before a verification was ever requested"""
+        return (
+            self.status == self.DomainStatus.PENDING
+            and not self.dns_provider
+            and self.last_verification_attempt is None
+        )
 
     def __str__(self):
         return f'{self.name} - {self.status.capitalize()}'
