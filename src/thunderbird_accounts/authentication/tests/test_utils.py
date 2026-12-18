@@ -10,6 +10,7 @@ from thunderbird_accounts.mail import tasks as mail_tasks
 from thunderbird_accounts.mail.clients import MailClient
 from thunderbird_accounts.mail.exceptions import DomainNotFoundError
 from thunderbird_accounts.mail.models import Domain
+from thunderbird_accounts.subscription.mailchimp import MailchimpClient
 
 
 class IsReservedUnitTests(TestCase):
@@ -277,6 +278,18 @@ class IsEmailInAllowListUnitTests(TestCase):
 class DeleteUserDataUnitTests(TestCase):
     def setUp(self):
         self.user = User.objects.create(username=f'test@{settings.PRIMARY_EMAIL_DOMAIN}')
+
+    @override_settings(USE_MAILCHIMP=True)
+    @patch.object(MailClient, 'delete_account')
+    @patch('thunderbird_accounts.subscription.tasks.archive_mailchimp_member.delay')
+    def test_queues_primary_mailchimp_contact_after_commit(self, archive, delete_account, *_mocks):
+        self.user.stalwart_primary_email = self.user.username
+        self.user.recovery_email = 'recovery@example.com'
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual([], delete_user_data(self.user))
+            archive.assert_not_called()
+
+        archive.assert_called_once_with(MailchimpClient.hash_email(self.user.username))
 
     @override_settings(STALWART_ADMIN_API_USE_JMAP=True)
     def test_migrated_user_skips_direct_dkim_deletion(self, mock_delete_domain, mock_delete_dkim, mock_delete_hosted):

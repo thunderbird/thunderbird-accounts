@@ -4,6 +4,7 @@ from urllib.parse import quote, urljoin
 
 import sentry_sdk
 from django.conf import settings
+from django.db import transaction
 from django.db.models import Q
 from django.urls import reverse
 
@@ -132,7 +133,7 @@ def create_login_hint_url(login_hint: str):
 
 
 def delete_user_data(user) -> list[str]:
-    """Delete a user from Keycloak, Stalwart, and the local DB.
+    """Delete a user from Keycloak, Stalwart, and the local DB, and queue Mailchimp cleanup.
 
     Returns a list of error messages (empty on full success).
     Errors from external services are captured but do not prevent
@@ -145,6 +146,8 @@ def delete_user_data(user) -> list[str]:
     from thunderbird_accounts.mail import wildcard_senders
     from thunderbird_accounts.mail.clients import MailClient
     from thunderbird_accounts.mail.exceptions import DomainNotFoundError
+    from thunderbird_accounts.subscription.mailchimp import MailchimpClient
+    from thunderbird_accounts.subscription.tasks import archive_mailchimp_member
 
     errors = []
 
@@ -155,9 +158,10 @@ def delete_user_data(user) -> list[str]:
             sentry_sdk.capture_exception(ex)
             errors.append(f'Keycloak: {ex}')
 
-    if user.stalwart_primary_email:
+    primary_email = user.stalwart_primary_email
+    if primary_email:
         try:
-            MailClient().delete_account(user.stalwart_primary_email)
+            MailClient().delete_account(primary_email)
         except Exception as ex:
             sentry_sdk.capture_exception(ex)
             errors.append(f'Stalwart: {ex}')
@@ -194,4 +198,7 @@ def delete_user_data(user) -> list[str]:
         logging.error(f'Errors during user data deletion for {user.username}: {errors}')
 
     user.delete()
+    if settings.USE_MAILCHIMP and primary_email:
+        subscriber_hash = MailchimpClient.hash_email(primary_email)
+        transaction.on_commit(lambda: archive_mailchimp_member.delay(subscriber_hash), robust=True)
     return errors

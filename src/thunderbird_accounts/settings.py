@@ -737,6 +737,7 @@ WEBMAIL_URL: str = os.getenv('WEBMAIL_URL')
 MAILCHIMP_DC = os.getenv('MAILCHIMP_DC')
 MAILCHIMP_API_KEY = os.getenv('MAILCHIMP_API_KEY')
 MAILCHIMP_LIST_ID = os.getenv('MAILCHIMP_LIST_ID')
+MAILCHIMP_ARCHIVE_TIMEOUT = float(os.getenv('MAILCHIMP_ARCHIVE_TIMEOUT', '10'))
 USE_MAILCHIMP = bool(MAILCHIMP_API_KEY)  # If we don't have an api key disable mailchimp
 
 ABANDONED_CART_TAG_HOURS = int(os.getenv('ABANDONED_CART_TAG_HOURS', '1'))

@@ -31,12 +31,15 @@ class MailchimpClient:
         ).decode()
 
     @staticmethod
-    def _hash_email(email: str) -> str:
-        md5_hasher = hashlib.new('md5')
+    def hash_email(email: str) -> str:
+        # Mailchimp requires MD5 for subscriber lookup.
+        md5_hasher = hashlib.new('md5', usedforsecurity=False)
         md5_hasher.update(email.lower().encode())
         return md5_hasher.hexdigest()
 
-    def _api_query(self, method: str, api_endpoint: str, data: dict | None = None) -> requests.Response:
+    def _api_query(
+        self, method: str, api_endpoint: str, data: dict | None = None, **request_options
+    ) -> requests.Response:
         """Execute a request against the Mailchimp list API."""
         api_url = f'https://{settings.MAILCHIMP_DC}.api.mailchimp.com/3.0/lists/{settings.MAILCHIMP_LIST_ID}'
         response: requests.Response = requests.request(
@@ -44,9 +47,17 @@ class MailchimpClient:
             url=f'{api_url}{api_endpoint}',
             headers={'Authorization': f'Basic {self._basic_auth}'},
             json=data,
+            **request_options,
         )
         response.raise_for_status()
         return response
+
+    def archive_member(self, subscriber_hash: str) -> None:
+        try:
+            self._api_query('delete', f'/members/{subscriber_hash}', timeout=settings.MAILCHIMP_ARCHIVE_TIMEOUT)
+        except requests.RequestException as ex:
+            if _get_response_status_code(ex) != 404:
+                raise
 
     def add_or_tag_member(
         self,
@@ -57,7 +68,7 @@ class MailchimpClient:
         error_context: dict | None = None,
     ) -> None:
         """Add a list member or apply a tag if they are already subscribed."""
-        hashed_email = self._hash_email(email)
+        hashed_email = self.hash_email(email)
 
         # Check if the user is on the list, and if they are then update their tags array with our new one.
         try:
@@ -130,7 +141,7 @@ class MailchimpClient:
         present. Errors during the remove request are logged and captured in Sentry
         but never raised so that callers are not blocked by cleanup failures.
         """
-        hashed_email = self._hash_email(email)
+        hashed_email = self.hash_email(email)
 
         try:
             response = self._api_query('get', f'/members/{hashed_email}')

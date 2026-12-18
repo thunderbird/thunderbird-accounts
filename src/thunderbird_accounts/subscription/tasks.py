@@ -504,6 +504,13 @@ def update_thundermail_quota(self, plan_uuid):
     }
 
 
+@shared_task(base=PatientExternalServiceTask)
+@retry_transient_external_service_errors
+def archive_mailchimp_member(subscriber_hash):
+    if settings.USE_MAILCHIMP:
+        MailchimpClient().archive_member(subscriber_hash)
+
+
 @shared_task(base=PatientExternalServiceTask, bind=True)
 def add_subscriber_to_mailchimp_list(self, user_uuid):
     """Adds a user's thundermail address to the primary tbpro mailing list.
