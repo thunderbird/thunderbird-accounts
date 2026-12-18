@@ -32,7 +32,8 @@ class MailchimpClient:
 
     @staticmethod
     def hash_email(email: str) -> str:
-        md5_hasher = hashlib.new('md5')
+        # Mailchimp requires MD5 for subscriber lookup.
+        md5_hasher = hashlib.new('md5', usedforsecurity=False)
         md5_hasher.update(email.lower().encode())
         return md5_hasher.hexdigest()
 
