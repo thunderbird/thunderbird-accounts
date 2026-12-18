@@ -30,7 +30,6 @@ const isLoading = ref(true);
 const isVerifying = ref(false);
 const isVerified = ref(false);
 const isFailed = ref(false);
-const hasBeenVerified = ref(false);
 const lastCheckedAt = ref<Date | null>(null);
 const lastCheckedAgo = useTimeAgoIntl(() => lastCheckedAt.value ?? Date.now(), {
   locale: locale.value,
@@ -74,7 +73,6 @@ const load = async () => {
     dnsProvider.value = data.dns_provider || null;
     lastCheckedAt.value = data.last_verification_attempt ? new Date(data.last_verification_attempt) : null;
     records.value = buildResultRecords(data, t);
-    hasBeenVerified.value = records.value.length > 0;
     validationErrors.value = [...(data.critical_errors ?? []), ...(data.warnings ?? [])];
 
     // Nothing was checked yet (or before results were kept), so show the records the domain needs
@@ -136,7 +134,7 @@ export default {
       <!-- Held back until loaded, so the title doesn't flip once it is known whether anything was verified -->
       <h2 v-if="!isLoading">
         {{
-          hasBeenVerified
+          isVerified
             ? t('views.customDomains.verificationResults.title', { domain: domainName })
             : t('views.customDomains.verificationResults.updateRecordsTitle')
         }}
@@ -202,7 +200,6 @@ export default {
           </template>
         </notice-bar>
 
-        <h3 v-if="hasBeenVerified">{{ t('views.customDomains.verificationResults.updateRecordsTitle') }}</h3>
         <p class="description">
           {{
             providerLabel
@@ -264,13 +261,6 @@ export default {
     font-weight: 500;
     color: var(--colour-ti-highlight);
     margin: 0;
-  }
-
-  h3 {
-    font-size: 1.25rem;
-    font-weight: 600;
-    color: var(--colour-ti-secondary);
-    margin-block: 1.5rem 0.5rem;
   }
 
   h4 {
