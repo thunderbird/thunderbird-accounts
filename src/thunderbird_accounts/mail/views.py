@@ -441,6 +441,7 @@ def get_custom_domain_verification_result(request: AuthenticatedHttpRequest):
             'success': True,
             'status': domain.status,
             'dns_provider': domain.dns_provider,
+            'last_verification_attempt': domain.last_verification_attempt,
         }
     )
 

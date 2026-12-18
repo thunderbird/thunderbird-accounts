@@ -597,6 +597,7 @@ class CustomDomainVerificationResultTestCase(TestCase):
             status=Domain.DomainStatus.FAILED,
             dns_provider='godaddy',
             last_verification_result=result,
+            last_verification_attempt=datetime.datetime(2026, 12, 17, 15, 30, tzinfo=datetime.UTC),
         )
 
         response = self._get('Example.com')
@@ -608,6 +609,7 @@ class CustomDomainVerificationResultTestCase(TestCase):
         self.assertEqual('godaddy', data['dns_provider'])
         self.assertEqual(result['dns_records'], data['dns_records'])
         self.assertEqual(result['critical_errors'], data['critical_errors'])
+        self.assertEqual('2026-12-17T15:30:00Z', data['last_verification_attempt'])
 
     def test_returns_no_records_when_never_verified(self):
         Domain.objects.create(name='example.com', user=self.user)
@@ -616,6 +618,7 @@ class CustomDomainVerificationResultTestCase(TestCase):
 
         self.assertTrue(data['success'])
         self.assertNotIn('dns_records', data)
+        self.assertIsNone(data['last_verification_attempt'])
 
     def test_other_users_domain_is_not_found(self):
         other_user = User.objects.create(username=f'other@{settings.PRIMARY_EMAIL_DOMAIN}', oidc_id='5678')

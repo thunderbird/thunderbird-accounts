@@ -1,17 +1,18 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useTimeAgoIntl } from '@vueuse/core';
 import { BaseBadge, BaseBadgeTypes, NoticeBar, NoticeBarTypes, PrimaryButton } from '@thunderbirdops/services-ui';
 import DnsFormatPanel from '../components/DnsFormatPanel.vue';
 import DnsRecordsTable from '../components/DnsRecordsTable.vue';
 import VerifiedRecordTypesTable from '../components/VerifiedRecordTypesTable.vue';
 import { getRemoteDNSRecords, getVerificationResult, verifyDomain } from '../api';
 import { buildResultRecords } from './utils';
-import type { VerificationApiResult } from './types';
+import type { StoredVerificationApiResult } from './types';
 import { DNS_PROVIDERS, GENERIC_DNS_PROVIDER_ID } from '../dnsProviders';
 import type { DNSRecord } from '../types';
 
-const { t, te } = useI18n();
+const { t, te, locale } = useI18n();
 
 const props = defineProps<{
   domainName: string;
@@ -30,6 +31,11 @@ const isVerifying = ref(false);
 const isVerified = ref(false);
 const isFailed = ref(false);
 const hasBeenVerified = ref(false);
+const lastCheckedAt = ref<Date | null>(null);
+const lastCheckedAgo = useTimeAgoIntl(() => lastCheckedAt.value ?? Date.now(), {
+  locale: locale.value,
+  relativeTimeFormatOptions: { numeric: 'auto', style: 'long' },
+});
 const dnsProvider = ref<string | null>(null);
 
 // "Other" reads oddly in "Sign in to Other", so it falls back to a generic phrase
@@ -56,7 +62,7 @@ const formatValidationError = (key: string): string => {
 // Verification runs in the background, so what is shown is the outcome of the last attempt
 const load = async () => {
   try {
-    const data: VerificationApiResult & { status?: string; dns_provider?: string } = await getVerificationResult(props.domainName);
+    const data: StoredVerificationApiResult = await getVerificationResult(props.domainName);
 
     if (!data.success) {
       error.value = (data as { error?: string }).error ?? null;
@@ -66,6 +72,7 @@ const load = async () => {
     isVerified.value = data.status === 'verified';
     isFailed.value = data.status === 'failed';
     dnsProvider.value = data.dns_provider || null;
+    lastCheckedAt.value = data.last_verification_attempt ? new Date(data.last_verification_attempt) : null;
     records.value = buildResultRecords(data, t);
     hasBeenVerified.value = records.value.length > 0;
     validationErrors.value = [...(data.critical_errors ?? []), ...(data.warnings ?? [])];
@@ -137,6 +144,21 @@ export default {
       <base-badge v-if="isVerified" :type="BaseBadgeTypes.Verified">
         {{ t('views.mail.sections.customDomains.verified') }}
       </base-badge>
+      <i18n-t
+        v-if="!isLoading && lastCheckedAt"
+        keypath="views.customDomains.verificationResults.lastChecked"
+        tag="p"
+        class="last-checked"
+      >
+        <template #time>
+          <time
+            :datetime="lastCheckedAt.toISOString()"
+            :title="lastCheckedAt.toLocaleString(locale, { dateStyle: 'full', timeStyle: 'long' })"
+          >
+            {{ lastCheckedAgo }}
+          </time>
+        </template>
+      </i18n-t>
     </div>
 
     <notice-bar v-if="error" :type="NoticeBarTypes.Critical" class="banner">
@@ -227,6 +249,13 @@ export default {
     align-items: center;
     gap: 0.5rem 1rem;
     margin-block-end: 1.5rem;
+  }
+
+  .last-checked {
+    flex-basis: 100%;
+    margin: 0;
+    font-size: 0.875rem;
+    color: var(--colour-ti-secondary);
   }
 
   h2 {

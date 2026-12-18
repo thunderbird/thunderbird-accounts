@@ -23,3 +23,9 @@ export type VerificationApiResult = {
   dns_records?: ApiDnsRecord[];
   stale_dns_records?: ApiStaleDnsRecord[];
 };
+
+export type StoredVerificationApiResult = VerificationApiResult & {
+  status?: string;
+  dns_provider?: string;
+  last_verification_attempt?: string | null;
+};

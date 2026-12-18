@@ -512,6 +512,7 @@
       },
       "verificationResults": {
         "title": "Verification results for {domain}",
+        "lastChecked": "Last checked {time}",
         "loading": "Loading the verification results…",
         "failedTitle": "Verification failed.",
         "failedDescription": "Fix the DNS record conflicts below, then retry verification.",
